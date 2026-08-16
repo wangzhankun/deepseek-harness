@@ -27,6 +27,9 @@ import {
   workspaceDomainState, workspaceRecord, WorkspaceId as brandWorkspaceId,
   WorkspaceMoveInvalidError, WorkspaceOrderInvalidError, WorkspaceUnknownSessionError,
 } from '@deepseek-ai/dsh-workspace'
+import type { MultiRepoWorkspace } from '@deepseek-ai/dsh-multi-repo-workspace'
+import { MultiRepoWorkspaceId as brandMultiRepoWorkspaceId } from '@deepseek-ai/dsh-multi-repo-workspace'
+import type { WorktreeInfo } from '@deepseek-ai/dsh-multi-repo-workspace'
 // Type-only: brings the `ctx.tools` Context merge into this program (viewFor reads presenters).
 import {
   InvalidPresetIdError, PresetExistsError, PresetMountError,
@@ -41,6 +44,7 @@ import type {
   ModelReasoning, MuxFrame, PromptContentPart, QuestionResponsePayload, SessionListMetadata, SessionProjectionsBlock, SessionSearchItem,
   QueuedInboxItem, SessionSummary, SettingsNamespaceView, SubagentAddress, JobView, ToolEventView,
   WorkspaceId, WorkspaceView,
+  MultiRepoWorkspaceView, MultiRepoWorktreeView,
 } from './api/index.ts'
 import {
   DEFAULT_SESSION_LOG_COMPRESSION_LEVEL,
@@ -1070,6 +1074,40 @@ function workspaceNotFound<T>(request: RpcRequest<unknown>, workspaceId: string)
     message: `workspace "${workspaceId}" not found`,
     details: { workspaceId },
   })
+}
+
+/** Shared multi-repo workspace-not-found error response of the multiRepo.* mutation rows. */
+function multiRepoWorkspaceNotFound<T>(request: RpcRequest<unknown>, workspaceId: string): RpcResponse<T> {
+  return err(request, {
+    code: 'multi-repo-workspace-not-found',
+    message: `multi-repo workspace "${workspaceId}" not found`,
+    details: { workspaceId },
+  })
+}
+
+/** Wire projection of one multi-repo workspace entity (the multiRepo.* value row). */
+function multiRepoWorkspaceView(workspace: MultiRepoWorkspace): MultiRepoWorkspaceView {
+  return {
+    workspaceId: workspace.id,
+    title: workspace.title,
+    repos: workspace.repos.map(repo => ({
+      repoId: repo.id,
+      path: repo.path,
+      role: repo.role,
+    })),
+    contract: workspace.contract === null ? null : {
+      repoId: workspace.contract.repoId,
+      path: workspace.contract.path,
+    },
+    identity: workspace.identity === null ? null : { name: workspace.identity.name, email: workspace.identity.email },
+    createdAt: workspace.createdAt,
+    updatedAt: workspace.updatedAt,
+  }
+}
+
+/** Wire projection of one git worktree. */
+function multiRepoWorktreeView(worktree: WorktreeInfo): MultiRepoWorktreeView {
+  return { path: worktree.path, main: worktree.main, branch: worktree.branch, head: worktree.head }
 }
 
 /** Wire projection of one workspace entity (the workspace.* value row). */
@@ -3690,6 +3728,126 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             },
           },
         )
+      },
+    },
+
+    multiRepo: {
+      list(request) {
+        const registry = ctx.get('multiRepoWorkspaces', false)
+        if (registry === undefined) {
+          return Promise.resolve(err(request, {
+            code: 'multi-repo-unavailable',
+            message: 'the multi-repo workspace service is not composed',
+            details: {},
+          }))
+        }
+        return Promise.resolve(ok(request, { items: registry.list().map(multiRepoWorkspaceView) }))
+      },
+
+      async create(request) {
+        const registry = ctx.get('multiRepoWorkspaces', false)
+        if (registry === undefined) return Promise.resolve(err(request, { code: 'multi-repo-unavailable', message: 'the multi-repo workspace service is not composed', details: {} }))
+        const { title } = request.payload
+        try {
+          const workspace = await registry.create(title)
+          return ok(request, { workspace: multiRepoWorkspaceView(workspace) })
+        } catch (error: unknown) {
+          return err(request, { code: 'multi-repo-invalid-title', message: error instanceof Error ? error.message : String(error), details: { title } })
+        }
+      },
+
+      async delete(request) {
+        const registry = ctx.get('multiRepoWorkspaces', false)
+        if (registry === undefined) return Promise.resolve(err(request, { code: 'multi-repo-unavailable', message: 'the multi-repo workspace service is not composed', details: {} }))
+        const { workspaceId } = request.payload
+        if (!await registry.delete(brandMultiRepoWorkspaceId(workspaceId))) {
+          return multiRepoWorkspaceNotFound(request, workspaceId)
+        }
+        return ok(request, { deleted: true as const })
+      },
+
+      async setRepo(request) {
+        const registry = ctx.get('multiRepoWorkspaces', false)
+        if (registry === undefined) return Promise.resolve(err(request, { code: 'multi-repo-unavailable', message: 'the multi-repo workspace service is not composed', details: {} }))
+        const { workspaceId, repo } = request.payload
+        const workspace = registry.get(brandMultiRepoWorkspaceId(workspaceId))
+        if (workspace === undefined) return multiRepoWorkspaceNotFound(request, workspaceId)
+        try {
+          await workspace.setRepo({ id: repo.repoId, path: repo.path, role: repo.role })
+        } catch (error: unknown) {
+          return err(request, { code: 'multi-repo-invalid-repo', message: error instanceof Error ? error.message : String(error), details: { workspaceId, repoId: repo.repoId } })
+        }
+        return ok(request, { workspace: multiRepoWorkspaceView(workspace) })
+      },
+
+      async removeRepo(request) {
+        const registry = ctx.get('multiRepoWorkspaces', false)
+        if (registry === undefined) return Promise.resolve(err(request, { code: 'multi-repo-unavailable', message: 'the multi-repo workspace service is not composed', details: {} }))
+        const { workspaceId, repoId } = request.payload
+        const workspace = registry.get(brandMultiRepoWorkspaceId(workspaceId))
+        if (workspace === undefined) return multiRepoWorkspaceNotFound(request, workspaceId)
+        await workspace.removeRepo(repoId)
+        return ok(request, { workspace: multiRepoWorkspaceView(workspace) })
+      },
+
+      async setContract(request) {
+        const registry = ctx.get('multiRepoWorkspaces', false)
+        if (registry === undefined) return Promise.resolve(err(request, { code: 'multi-repo-unavailable', message: 'the multi-repo workspace service is not composed', details: {} }))
+        const { workspaceId, location } = request.payload
+        const workspace = registry.get(brandMultiRepoWorkspaceId(workspaceId))
+        if (workspace === undefined) return multiRepoWorkspaceNotFound(request, workspaceId)
+        try {
+          await workspace.setContract(location === null ? null : { repoId: location.repoId, path: location.path })
+        } catch (error: unknown) {
+          return err(request, { code: 'multi-repo-invalid-contract', message: error instanceof Error ? error.message : String(error), details: { workspaceId } })
+        }
+        return ok(request, { workspace: multiRepoWorkspaceView(workspace) })
+      },
+
+      async setIdentity(request) {
+        const registry = ctx.get('multiRepoWorkspaces', false)
+        if (registry === undefined) return Promise.resolve(err(request, { code: 'multi-repo-unavailable', message: 'the multi-repo workspace service is not composed', details: {} }))
+        const { workspaceId, identity } = request.payload
+        const workspace = registry.get(brandMultiRepoWorkspaceId(workspaceId))
+        if (workspace === undefined) return multiRepoWorkspaceNotFound(request, workspaceId)
+        await workspace.setIdentity(identity === null ? null : { name: identity.name, email: identity.email })
+        return ok(request, { workspace: multiRepoWorkspaceView(workspace) })
+      },
+
+      async worktreeCreate(request) {
+        const worktrees = ctx.get('worktrees', false)
+        if (worktrees === undefined) return Promise.resolve(err(request, { code: 'multi-repo-unavailable', message: 'the worktree service is not composed', details: {} }))
+        const { repoPath, name } = request.payload
+        try {
+          const path = await worktrees.create(repoPath, name)
+          return ok(request, { path })
+        } catch (error: unknown) {
+          return err(request, { code: 'multi-repo-worktree-failed', message: error instanceof Error ? error.message : String(error), details: { repoPath, name } })
+        }
+      },
+
+      async worktreeRemove(request) {
+        const worktrees = ctx.get('worktrees', false)
+        if (worktrees === undefined) return Promise.resolve(err(request, { code: 'multi-repo-unavailable', message: 'the worktree service is not composed', details: {} }))
+        const { repoPath, name } = request.payload
+        try {
+          await worktrees.remove(repoPath, name)
+        } catch (error: unknown) {
+          return err(request, { code: 'multi-repo-worktree-failed', message: error instanceof Error ? error.message : String(error), details: { repoPath, name } })
+        }
+        return ok(request, {})
+      },
+
+      async worktreeList(request) {
+        const worktrees = ctx.get('worktrees', false)
+        if (worktrees === undefined) return Promise.resolve(err(request, { code: 'multi-repo-unavailable', message: 'the worktree service is not composed', details: {} }))
+        const { repoPath } = request.payload
+        try {
+          const list = await worktrees.list(repoPath)
+          return ok(request, { worktrees: list.map(multiRepoWorktreeView) })
+        } catch (error: unknown) {
+          return err(request, { code: 'multi-repo-worktree-failed', message: error instanceof Error ? error.message : String(error), details: { repoPath } })
+        }
       },
     },
 

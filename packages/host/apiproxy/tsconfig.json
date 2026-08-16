@@ -90,6 +90,9 @@
       "path": "../../workspace/workspace"
     },
     {
+      "path": "../../multi-repo/multi-repo-workspace"
+    },
+    {
       "path": "../directory-picker"
     },
     {

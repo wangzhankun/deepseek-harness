@@ -4734,6 +4734,9 @@ importers:
       '@deepseek-ai/dsh-llm':
         specifier: workspace:^
         version: link:../../llm/llm
+      '@deepseek-ai/dsh-multi-repo-workspace':
+        specifier: workspace:^
+        version: link:../../multi-repo/multi-repo-workspace
       '@deepseek-ai/dsh-native-command':
         specifier: workspace:^
         version: link:../../util/native-command

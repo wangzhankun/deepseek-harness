@@ -62,6 +62,18 @@ import {
 } from '../api/credentials.schema.ts'
 import { llmDiscoverModelsValueSchema, llmModelsValueSchema, llmProvidersValueSchema } from '../api/llm.schema.ts'
 import {
+  multiRepoCreateValueSchema,
+  multiRepoDeleteValueSchema,
+  multiRepoListValueSchema,
+  multiRepoRemoveRepoValueSchema,
+  multiRepoSetContractValueSchema,
+  multiRepoSetIdentityValueSchema,
+  multiRepoSetRepoValueSchema,
+  multiRepoWorktreeCreateValueSchema,
+  multiRepoWorktreeListValueSchema,
+  multiRepoWorktreeRemoveValueSchema,
+} from '../api/multi-repo.schema.ts'
+import {
   subagentHistoryValueSchema,
   subagentInterruptValueSchema,
   subagentListValueSchema,
@@ -161,6 +173,18 @@ export interface IApiClient {
     models(payload: RequestPayload<'llm.models'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'llm.models'>>>
     discoverModels(payload: RequestPayload<'llm.discoverModels'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'llm.discoverModels'>>>
   }
+  multiRepo: {
+    list(payload: RequestPayload<'multiRepo.list'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'multiRepo.list'>>>
+    create(payload: RequestPayload<'multiRepo.create'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'multiRepo.create'>>>
+    delete(payload: RequestPayload<'multiRepo.delete'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'multiRepo.delete'>>>
+    setRepo(payload: RequestPayload<'multiRepo.setRepo'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'multiRepo.setRepo'>>>
+    removeRepo(payload: RequestPayload<'multiRepo.removeRepo'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'multiRepo.removeRepo'>>>
+    setContract(payload: RequestPayload<'multiRepo.setContract'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'multiRepo.setContract'>>>
+    setIdentity(payload: RequestPayload<'multiRepo.setIdentity'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'multiRepo.setIdentity'>>>
+    worktreeCreate(payload: RequestPayload<'multiRepo.worktreeCreate'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'multiRepo.worktreeCreate'>>>
+    worktreeRemove(payload: RequestPayload<'multiRepo.worktreeRemove'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'multiRepo.worktreeRemove'>>>
+    worktreeList(payload: RequestPayload<'multiRepo.worktreeList'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'multiRepo.worktreeList'>>>
+  }
   /** client-response passthrough (rpcId is a backfill of the server-request's id — never minted here). */
   respond(message: ClientResponse, signal?: AbortSignal): Promise<RpcReceipt>
 }
@@ -222,6 +246,16 @@ const UNARY_VALUE_SCHEMAS: { [K in keyof RpcMethodMap]: z.ZodType<Wire<ResponseV
   'llm.providers': llmProvidersValueSchema,
   'llm.models': llmModelsValueSchema,
   'llm.discoverModels': llmDiscoverModelsValueSchema,
+  'multiRepo.list': multiRepoListValueSchema,
+  'multiRepo.create': multiRepoCreateValueSchema,
+  'multiRepo.delete': multiRepoDeleteValueSchema,
+  'multiRepo.setRepo': multiRepoSetRepoValueSchema,
+  'multiRepo.removeRepo': multiRepoRemoveRepoValueSchema,
+  'multiRepo.setContract': multiRepoSetContractValueSchema,
+  'multiRepo.setIdentity': multiRepoSetIdentityValueSchema,
+  'multiRepo.worktreeCreate': multiRepoWorktreeCreateValueSchema,
+  'multiRepo.worktreeRemove': multiRepoWorktreeRemoveValueSchema,
+  'multiRepo.worktreeList': multiRepoWorktreeListValueSchema,
 }
 
 /** Default timeout for bounded unary calls (rpc-compare 2026-07-19: a hung host must not leave callers pending forever). */
@@ -498,6 +532,19 @@ export abstract class AbstractApiClient implements IApiClient {
     providers: (payload, signal) => this.callUnary('llm.providers', payload, signal),
     models: (payload, signal) => this.callUnary('llm.models', payload, signal),
     discoverModels: (payload, signal) => this.callUnary('llm.discoverModels', payload, signal),
+  }
+
+  readonly multiRepo: IApiClient['multiRepo'] = {
+    list: (payload, signal) => this.callUnary('multiRepo.list', payload, signal),
+    create: (payload, signal) => this.callUnary('multiRepo.create', payload, signal),
+    delete: (payload, signal) => this.callUnary('multiRepo.delete', payload, signal),
+    setRepo: (payload, signal) => this.callUnary('multiRepo.setRepo', payload, signal),
+    removeRepo: (payload, signal) => this.callUnary('multiRepo.removeRepo', payload, signal),
+    setContract: (payload, signal) => this.callUnary('multiRepo.setContract', payload, signal),
+    setIdentity: (payload, signal) => this.callUnary('multiRepo.setIdentity', payload, signal),
+    worktreeCreate: (payload, signal) => this.callUnary('multiRepo.worktreeCreate', payload, signal),
+    worktreeRemove: (payload, signal) => this.callUnary('multiRepo.worktreeRemove', payload, signal),
+    worktreeList: (payload, signal) => this.callUnary('multiRepo.worktreeList', payload, signal),
   }
 
   readonly events: IApiClient['events'] = {

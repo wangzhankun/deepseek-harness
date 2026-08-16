@@ -129,6 +129,18 @@ function scriptedApi(overrides: {
       ...overrides.llm,
     },
     events: { mux: () => empty<MuxFrame>(), host: () => empty<HostFrame>(), ...overrides.events },
+    multiRepo: {
+      list: r => ok(r, { items: [] }),
+      create: r => err(r),
+      delete: r => err(r),
+      setRepo: r => err(r),
+      removeRepo: r => err(r),
+      setContract: r => err(r),
+      setIdentity: r => err(r),
+      worktreeCreate: r => err(r),
+      worktreeRemove: r => err(r),
+      worktreeList: r => ok(r, { worktrees: [] }),
+    },
     respond: overrides.respond ?? (() => Promise.resolve({ accepted: false as const, reason: 'not-pending' as const })),
     downloads: { sessionLog: async () => new Response('stub', { status: 404 }) },
   }

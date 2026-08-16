@@ -75,6 +75,12 @@ export const rpcErrorSchema: z.ZodType<RpcError> = z.discriminatedUnion('code', 
   z.object({ code: z.literal('subagent-not-resumable'), message: z.string(), details: z.object({ childSessionId: z.string() }) }),
   z.object({ code: z.literal('subagent-unauthorized'), message: z.string(), details: z.object({ childSessionId: z.string() }) }),
   z.object({ code: z.literal('subagent-delivery-unavailable'), message: z.string(), details: z.object({ childSessionId: z.string() }) }),
+  z.object({ code: z.literal('multi-repo-workspace-not-found'), message: z.string(), details: z.object({ workspaceId: z.string() }) }),
+  z.object({ code: z.literal('multi-repo-unavailable'), message: z.string(), details: z.object({}) }),
+  z.object({ code: z.literal('multi-repo-invalid-title'), message: z.string(), details: z.object({ title: z.string() }) }),
+  z.object({ code: z.literal('multi-repo-invalid-repo'), message: z.string(), details: z.object({ workspaceId: z.string(), repoId: z.string() }) }),
+  z.object({ code: z.literal('multi-repo-invalid-contract'), message: z.string(), details: z.object({ workspaceId: z.string() }) }),
+  z.object({ code: z.literal('multi-repo-worktree-failed'), message: z.string(), details: z.object({ repoPath: z.string(), name: z.string().optional() }) }),
   z.object({ code: z.literal('internal'), message: z.string(), details: z.object({}) }),
 ]) as unknown as z.ZodType<RpcError>
 

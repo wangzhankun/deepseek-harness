@@ -98,6 +98,12 @@ export interface RpcErrorDetailsMap {
   'subagent-not-resumable': { childSessionId: SessionId }
   'subagent-unauthorized': { childSessionId: SessionId }
   'subagent-delivery-unavailable': { childSessionId: SessionId }
+  'multi-repo-workspace-not-found': { workspaceId: string }
+  'multi-repo-unavailable': {}
+  'multi-repo-invalid-title': { title: string }
+  'multi-repo-invalid-repo': { workspaceId: string; repoId: string }
+  'multi-repo-invalid-contract': { workspaceId: string }
+  'multi-repo-worktree-failed': { repoPath: string; name?: string }
   'internal': {}
 }
 

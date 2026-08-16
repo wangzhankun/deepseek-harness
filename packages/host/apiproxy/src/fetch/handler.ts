@@ -43,6 +43,18 @@ import {
   workspaceListRequestSchema,
   workspaceRenameRequestSchema,
 } from '../api/workspace.schema.ts'
+import {
+  multiRepoCreateRequestSchema,
+  multiRepoDeleteRequestSchema,
+  multiRepoListRequestSchema,
+  multiRepoRemoveRepoRequestSchema,
+  multiRepoSetContractRequestSchema,
+  multiRepoSetIdentityRequestSchema,
+  multiRepoSetRepoRequestSchema,
+  multiRepoWorktreeCreateRequestSchema,
+  multiRepoWorktreeListRequestSchema,
+  multiRepoWorktreeRemoveRequestSchema,
+} from '../api/multi-repo.schema.ts'
 import { skillListRequestSchema } from '../api/skills.schema.ts'
 import {
   agentPresetCopyRequestSchema, agentPresetListRequestSchema, agentPresetOpenDocumentRequestSchema,
@@ -140,6 +152,16 @@ const UNARY_ROUTES: UnaryRoutes = {
   'llm.providers': { schema: llmProvidersRequestSchema, invoke: (api, r) => api.llm.providers(r) },
   'llm.models': { schema: llmModelsRequestSchema, invoke: (api, r) => api.llm.models(r) },
   'llm.discoverModels': { schema: llmDiscoverModelsRequestSchema, invoke: (api, r, signal) => api.llm.discoverModels(r, signal) },
+  'multiRepo.list': { schema: multiRepoListRequestSchema, invoke: (api, r) => api.multiRepo.list(r) },
+  'multiRepo.create': { schema: multiRepoCreateRequestSchema, invoke: (api, r) => api.multiRepo.create(r) },
+  'multiRepo.delete': { schema: multiRepoDeleteRequestSchema, invoke: (api, r) => api.multiRepo.delete(r) },
+  'multiRepo.setRepo': { schema: multiRepoSetRepoRequestSchema, invoke: (api, r) => api.multiRepo.setRepo(r) },
+  'multiRepo.removeRepo': { schema: multiRepoRemoveRepoRequestSchema, invoke: (api, r) => api.multiRepo.removeRepo(r) },
+  'multiRepo.setContract': { schema: multiRepoSetContractRequestSchema, invoke: (api, r) => api.multiRepo.setContract(r) },
+  'multiRepo.setIdentity': { schema: multiRepoSetIdentityRequestSchema, invoke: (api, r) => api.multiRepo.setIdentity(r) },
+  'multiRepo.worktreeCreate': { schema: multiRepoWorktreeCreateRequestSchema, invoke: (api, r) => api.multiRepo.worktreeCreate(r) },
+  'multiRepo.worktreeRemove': { schema: multiRepoWorktreeRemoveRequestSchema, invoke: (api, r) => api.multiRepo.worktreeRemove(r) },
+  'multiRepo.worktreeList': { schema: multiRepoWorktreeListRequestSchema, invoke: (api, r) => api.multiRepo.worktreeList(r) },
 }
 
 /** Route lookup that narrows an arbitrary path segment to a map key (single cast point for the string→key refinement). */

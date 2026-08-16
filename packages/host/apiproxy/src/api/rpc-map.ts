@@ -14,6 +14,7 @@ import type { SettingsApi } from './settings.ts'
 import type { CredentialsApi } from './credentials.ts'
 import type { LlmApi } from './llm.ts'
 import type { SubagentsApi } from './subagents.ts'
+import type { MultiRepoApi } from './multi-repo.ts'
 import type { RpcResponse } from './rpc.ts'
 
 /**
@@ -50,6 +51,16 @@ export interface RpcMethodMap {
   'workspace.insertBefore': WorkspaceApi['insertBefore']
   'workspace.insertSessionBefore': WorkspaceApi['insertSessionBefore']
   'workspace.archiveSession': WorkspaceApi['archiveSession']
+  'multiRepo.list': MultiRepoApi['list']
+  'multiRepo.create': MultiRepoApi['create']
+  'multiRepo.delete': MultiRepoApi['delete']
+  'multiRepo.setRepo': MultiRepoApi['setRepo']
+  'multiRepo.removeRepo': MultiRepoApi['removeRepo']
+  'multiRepo.setContract': MultiRepoApi['setContract']
+  'multiRepo.setIdentity': MultiRepoApi['setIdentity']
+  'multiRepo.worktreeCreate': MultiRepoApi['worktreeCreate']
+  'multiRepo.worktreeRemove': MultiRepoApi['worktreeRemove']
+  'multiRepo.worktreeList': MultiRepoApi['worktreeList']
   'skill.list': SkillsApi['list']
   'agentPreset.list': AgentPresetsApi['list']
   'agentPreset.select': AgentPresetsApi['select']
