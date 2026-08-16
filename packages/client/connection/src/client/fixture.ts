@@ -2962,6 +2962,22 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
         models: fixtureModelGroups().flatMap(group => group.models.map(model => ({ id: model.id, name: model.name }))),
       }),
     },
+    // Fixture-mode multi-repo surface: the browser test fixture does not model
+    // multi-repo workspaces; a stub satisfies the ApiProxy contract type so the
+    // fixture compiles. The multi-repo client runtime's own tests mount a real
+    // MultiRepoManager over a mock IApiClient instead.
+    multiRepo: {
+      list: request => ok(request, { items: [] }),
+      create: request => err(request, { code: 'internal', message: 'fixture mode has no multi-repo store', details: {} }),
+      delete: request => err(request, { code: 'internal', message: 'fixture mode has no multi-repo store', details: {} }),
+      setRepo: request => err(request, { code: 'internal', message: 'fixture mode has no multi-repo store', details: {} }),
+      removeRepo: request => err(request, { code: 'internal', message: 'fixture mode has no multi-repo store', details: {} }),
+      setContract: request => err(request, { code: 'internal', message: 'fixture mode has no multi-repo store', details: {} }),
+      setIdentity: request => err(request, { code: 'internal', message: 'fixture mode has no multi-repo store', details: {} }),
+      worktreeCreate: request => err(request, { code: 'internal', message: 'fixture mode has no multi-repo store', details: {} }),
+      worktreeRemove: request => err(request, { code: 'internal', message: 'fixture mode has no multi-repo store', details: {} }),
+      worktreeList: request => ok(request, { worktrees: [] }),
+    },
     respond(message: ClientResponse): Promise<RpcReceipt> {
       // Same routing discipline as the host: rpcId first, then the payload's
       // audit correlation; a settled or unknown id is not-pending.
@@ -3129,6 +3145,16 @@ export class FixtureApiClient extends AbstractApiClient {
       case 'llm.providers': return this.api.llm.providers(request)
       case 'llm.models': return this.api.llm.models(request)
       case 'llm.discoverModels': return this.api.llm.discoverModels(request, signal)
+      case 'multiRepo.list': return this.api.multiRepo.list(request)
+      case 'multiRepo.create': return this.api.multiRepo.create(request)
+      case 'multiRepo.delete': return this.api.multiRepo.delete(request)
+      case 'multiRepo.setRepo': return this.api.multiRepo.setRepo(request)
+      case 'multiRepo.removeRepo': return this.api.multiRepo.removeRepo(request)
+      case 'multiRepo.setContract': return this.api.multiRepo.setContract(request)
+      case 'multiRepo.setIdentity': return this.api.multiRepo.setIdentity(request)
+      case 'multiRepo.worktreeCreate': return this.api.multiRepo.worktreeCreate(request)
+      case 'multiRepo.worktreeRemove': return this.api.multiRepo.worktreeRemove(request)
+      case 'multiRepo.worktreeList': return this.api.multiRepo.worktreeList(request)
     }
   }
 

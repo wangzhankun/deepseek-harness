@@ -18,6 +18,8 @@ export type {
   CredentialsApi, CredentialView, ConfigurableProviderView, DiscoveredModelView, LlmApi,
   SubagentsApi, SubagentAddress, SubagentCatalog, SubagentListEntry, SubagentPromptReceipt,
   JobView,
+  MultiRepoApi, MultiRepoRepoView, MultiRepoContractLocationView, MultiRepoWorkspaceView,
+  MultiRepoWorktreeView, MultiRepoWorkspaceWireId,
 } from '@deepseek-ai/dsh-host-apiproxy/api'
 export type { ToolCallView, ToolResultView } from '@deepseek-ai/dsh-tools/presentation'
 export type {

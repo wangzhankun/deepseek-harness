@@ -271,6 +271,7 @@
     { "path": "./packages/workflow/tool-ralph" },
     { "path": "./packages/multi-repo/tool-multi-repo" },
     { "path": "./packages/multi-repo/multi-repo-workspace" },
+    { "path": "./packages/multi-repo/multi-repo-client-runtime" },
     { "path": "./packages/multi-repo/multi-repo-host" },
     { "path": "./packages/todo/tool-todo" },
     { "path": "./packages/plan/plan-mode" },

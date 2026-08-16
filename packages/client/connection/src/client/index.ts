@@ -29,6 +29,8 @@ export type {
   GoalsApi, GoalRef,
   SettingsApi, SettingsNamespaceView, SettingsPathOpView, SettingsSecretView,
   CredentialsApi, CredentialView, ConfigurableProviderView, DiscoveredModelView, LlmApi,
+  MultiRepoApi, MultiRepoRepoView, MultiRepoContractLocationView, MultiRepoWorkspaceView,
+  MultiRepoWorktreeView, MultiRepoWorkspaceWireId,
 } from './api.ts'
 export {
   RpcId,
