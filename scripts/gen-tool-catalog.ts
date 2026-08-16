@@ -63,6 +63,9 @@ import * as ToolWeb from '@deepseek-ai/dsh-tool-web'
 import VmWorkflowEngine from '@deepseek-ai/dsh-workflow-worker-thread'
 import * as ToolRalph from '@deepseek-ai/dsh-tool-ralph'
 import * as ToolWorkflow from '@deepseek-ai/dsh-tool-workflow'
+// The multi-repo package is a workspace dependency of examples/, not the root;
+// resolve through its source until a root consumer appears.
+import * as ToolMultiRepo from '../packages/multi-repo/tool-multi-repo/src/index.ts'
 import { githubSlug } from './verify-md-links.ts'
 
 /** Attachment seam marker that makes the attachments-conditional `read_image` schema harvestable. */
@@ -404,6 +407,21 @@ const TOOL_PACKAGES: ToolPackage[] = [
     },
     note:
       'A fixed foreground workflow starts one fresh structured child per round; the model selects only the immutable objective and an optional round cap.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-tool-multi-repo',
+    dir: 'tool-multi-repo',
+    source: 'packages/multi-repo/tool-multi-repo/src/index.ts',
+    requires: ['ctx.tools', 'ctx.workflowEngine', 'ctx.systemPrompt', 'ctx.subprocess (inspect action)', 'ctx.userQuestions (run approval)', 'ctx.settings (registry)', 'a calling Agent (exec.agent)'],
+    writes: ['tool/call', 'tool/result', 'tool-workflow/* run events during execution'],
+    async mount(ctx) {
+      await ctx.plugin(SubagentRuntime)
+      registerCatalogSubagentProvider(ctx, 'mock')
+      await ctx.plugin(VmWorkflowEngine, { provider: 'mock' })
+      await ctx.plugin(ToolMultiRepo, { subagentProvider: 'mock' })
+    },
+    note:
+      'A fixed wave script materializes a frozen contract, then implements each registered repo in parallel against it, validates each repo, and auto-retries failures. The model supplies the plan, contract, and assignments; approval freezes the contract before dispatch.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-skill',

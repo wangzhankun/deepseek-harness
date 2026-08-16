@@ -2499,6 +2499,32 @@ export interface Config {
 
 Source: [`packages/lsp/tool-lsp/src/index.ts:58`](../packages/lsp/tool-lsp/src/index.ts)
 
+<a id="deepseek-aidsh-tool-multi-repo"></a>
+
+## `@deepseek-ai/dsh-tool-multi-repo`
+
+Requires: `tools` · `workflowEngine` · `systemPrompt`
+
+```ts config-catalog
+/** Deployment policy for the multi-repo tool. */
+export interface Config {
+  /** Subagent provider used for every wave child (default `spawn`). */
+  subagentProvider?: string
+  /** Per-repo inspect output cap in bytes (default 65_536). */
+  inspectMaxBytes?: number
+  /** Per-repo inspect stderr cap in bytes (default 8_192). */
+  inspectStderrMaxBytes?: number
+  /** Subprocess terminate-escalation grace in ms (default 5_000). */
+  subprocessGraceMs?: number
+  /** Max characters of the plan+contract shown in the approval detail (default 12_000). */
+  approvalDetailMaxChars?: number
+  /** Max characters of the rendered terminal result text (default 16_384). */
+  resultMaxChars?: number
+}
+```
+
+Source: [`packages/multi-repo/tool-multi-repo/src/index.ts:64`](../packages/multi-repo/tool-multi-repo/src/index.ts)
+
 <a id="deepseek-aidsh-tool-pwsh"></a>
 
 ## `@deepseek-ai/dsh-tool-pwsh`

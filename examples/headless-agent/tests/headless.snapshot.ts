@@ -1,4 +1,5 @@
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { delimiter, dirname, join } from 'node:path'
@@ -45,6 +46,8 @@ const credentialsConfigPath = fileURLToPath(new URL('../credentials.cordis.snaps
 const invalidCredentialScenarioDir = join(snapshotsDir, 'invalid-credential')
 const ralphScenarioDir = join(snapshotsDir, 'ralph-loop')
 const ralphConfigPath = fileURLToPath(new URL('../ralph.cordis.snapshot.yml', import.meta.url))
+const multiRepoScenarioDir = join(snapshotsDir, 'multi-repo-inspect')
+const multiRepoConfigPath = fileURLToPath(new URL('../multi-repo.cordis.snapshot.yml', import.meta.url))
 const settlementScenarioDir = join(snapshotsDir, 'subagent-settlement')
 const settlementConfigPath = fileURLToPath(new URL('../subagent-settlement.cordis.snapshot.yml', import.meta.url))
 const startupFailureConfigPath = fileURLToPath(new URL('./fixtures/startup-activation-error/cordis.yml', import.meta.url))
@@ -770,6 +773,67 @@ describe('headless stream-json snapshots', () => {
           expect(calls.map(record => (record.data as JsonObject | undefined)?.name))
             .toEqual(['structured_output'])
         }
+      },
+    })
+
+    expect(result.stderr).toBe('')
+    const normalized = normalizeHeadlessStream(result.stdout, runCwd)
+    if (refreshing) await writeFile(streamExpected, normalized)
+    expect(normalized).toBe(await readFile(streamExpected, 'utf8'))
+  }, LOADER_SMOKE_TEST_TIMEOUT_MS)
+
+  it('replays a multi-repo inspect call against a prepared git repo', async () => {
+    const prompt = await scenarioPrompt(multiRepoScenarioDir, 'multi-repo-inspect')
+    const streamExpected = join(multiRepoScenarioDir, 'stream-json.expected.jsonl')
+    let runCwd = ''
+    const result = await runLoaderSmoke({
+      label: 'multi-repo inspect headless stream-json snapshot',
+      tempDirPrefix: 'headless-snapshot-multi-repo-inspect-',
+      binScript,
+      libBinScript: binScript,
+      configPath: multiRepoConfigPath,
+      binArgs: [multiRepoConfigPath, prompt],
+      tsconfigPath,
+      env: {
+        DSH_SNAPSHOT: 'replay',
+        DSH_SNAPSHOT_FILE: join(multiRepoScenarioDir, 'session.jsonl'),
+        DSH_SNAPSHOT_OVERRIDE: join(multiRepoScenarioDir, 'replay.override.json'),
+        NODE_OPTIONS: [process.env.NODE_OPTIONS, '--disable-warning=ExperimentalWarning'].filter(Boolean).join(' '),
+      },
+      prepare: async (cwd) => {
+        runCwd = cwd
+        // Initialize one registered repo with a tracked file, so the inspect
+        // action's `git status` / `git ls-files` return deterministic structure.
+        const repoPath = join(cwd, 'api-repo')
+        spawnSync('git', ['init', '-q', '-b', 'main', repoPath])
+        spawnSync('git', ['config', 'user.name', 'snapshot'], { cwd: repoPath })
+        spawnSync('git', ['config', 'user.email', 'snapshot@example.com'], { cwd: repoPath })
+        await writeFile(join(repoPath, 'README.md'), 'api repo\n')
+        spawnSync('git', ['add', 'README.md'], { cwd: repoPath })
+        spawnSync('git', ['commit', '-q', '-m', 'init'], { cwd: repoPath })
+        // Seed the multi-repo settings registry under $DSH_HOME/settings.yaml.
+        await mkdir(join(cwd, '.dsh'), { recursive: true })
+        await writeFile(join(cwd, '.dsh', 'settings.yaml'),
+          `multi-repo:\n  repos:\n    - id: api\n      path: ${repoPath}\n      role: api\n`)
+      },
+      inspect: async (cwd) => {
+        const logs = await persistedLogs(cwd)
+        const records = parseJsonl(logs[0]?.content ?? '')
+        const calls = records.filter(record => record.type === 'tool/call')
+          .map(record => (record.data as JsonObject | undefined)?.name)
+        expect(calls).toEqual(['multi-repo'])
+        const toolResult = records.find(record => record.type === 'tool/result')
+        const resultData = toolResult?.data as JsonObject | undefined
+        const message = resultData?.message as JsonObject | undefined
+        const content = message?.content as JsonObject[] | undefined
+        expect(content?.[0]?.isError).toBe(false)
+        // The inspect result is the rendered repos JSON inside the content blocks.
+        const blocks = content?.[0]?.content as JsonObject[] | undefined
+        const text = blocks?.map(block => (block.text as string | undefined) ?? JSON.stringify(block)).join('') ?? ''
+        expect(text).toContain('"id": "api"')
+        expect(text).toContain('"role": "api"')
+        expect(text).toContain('"dirty": false')
+        expect(text).toContain('README.md')
       },
     })
 

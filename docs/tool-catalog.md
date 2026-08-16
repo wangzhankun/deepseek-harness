@@ -30,6 +30,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-schedule` | `schedule_create`, `schedule_delete`, `schedule_list` | `ctx.tools`, `ctx.sessions`, `Session persistence`, `a future live root Agent` | `tool/call`, `schedule/change create or delete`, `tool/result` | - | Registered only inside live root Agent scopes created after the opt-in Schedule plugin loads. Version 1 accepts after_seconds, explicit absolute at, and bounded fixed-rate every_seconds, and discloses session-local delivery; management reads and mutations require the shared Session persistence barrier. |
 | `@deepseek-ai/dsh-tool-lsp` | `lsp` | `ctx.tools`, `ctx.lsp`, `ctx.systemPrompt` | `tool/call`, `tool/result` | - | The lsp tool keeps provider selection and language-server subprocesses behind ctx.lsp, so its model-visible schema stays stable across providers. Requires a registered provider (e.g. `@deepseek-ai/dsh-lsp-stdio`) at runtime; without one, a query returns the structured `LSP_UNAVAILABLE` error rather than changing the schema. |
 | `@deepseek-ai/dsh-tool-ralph` | `ralph` | `ctx.tools`, `ctx.workflowEngine`, `ctx.subagents`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents every fresh round)` | `tool/call`, `tool/result`, `workflow and child session events during execution` | - | A fixed foreground workflow starts one fresh structured child per round; the model selects only the immutable objective and an optional round cap. |
+| `@deepseek-ai/dsh-tool-multi-repo` | `multi-repo` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `ctx.subprocess (inspect action)`, `ctx.userQuestions (run approval)`, `ctx.settings (registry)`, `a calling Agent (exec.agent)` | `tool/call`, `tool/result`, `tool-workflow/* run events during execution` | - | A fixed wave script materializes a frozen contract, then implements each registered repo in parallel against it, validates each repo, and auto-retries failures. The model supplies the plan, contract, and assignments; approval freezes the contract before dispatch. |
 | `@deepseek-ai/dsh-tool-skill` | `skill` | `ctx.tools`, `ctx.agents`, `ctx.skills` | `tool/call`, `tool/result`, `user/message replacement catalogs via agent.inject()` | - | - |
 | `@deepseek-ai/dsh-tool-session-query` | `session_event_read`, `session_event_search`, `session_event_trace`, `session_search`, `session_trace` | `ctx.tools`, `ctx.systemPrompt`, `ctx.sessionQuery`, `a calling Agent for workspace authority` | `tool/call`, `tool/result` | - | The five read-only tools hide provider cursors and authorize every result from the immutable calling agent session. The package is opt-in; compositions that need enforced deadlines or bounded inline output also mount the generic timeout or spill policies. |
 | `@deepseek-ai/dsh-tool-subagent` | `subagent` | `ctx.tools`, `ctx.subagents`, `ctx.systemPrompt` | `tool/call`, `tool/result`, `child session events through the chosen provider` | `subagent`, `subagent_fork` | The registered tool name is the load-time `toolName` config (default `subagent`); the schema above is that default. The shipped compositions load this package once per subagent backend, so the model additionally sees `subagent_fork` bound to the fork backend. Each instance's description, `run_in_background` parameter, and system-prompt policy follow its own `backgroundMode` and `enableRunInBackground`, so the two shipped schemas are not identical: `subagent` is `continuable` and defaults omitted calls to background with automatic settlement delivery, while `subagent_fork` stays `one-shot` and defaults them to foreground — see `packages/bundle/base/cordis.patch.yml` and `examples/acp-agent/cordis.yml`. |
@@ -1207,6 +1208,75 @@ Run a foreground fresh-agent Ralph loop toward one immutable objective. Use only
 Source: [`packages/workflow/tool-ralph/src/index.ts`](../packages/workflow/tool-ralph/src/index.ts)
 
 A fixed foreground workflow starts one fresh structured child per round; the model selects only the immutable objective and an optional round cap.
+
+<a id="deepseek-aidsh-tool-multi-repo"></a>
+
+## `@deepseek-ai/dsh-tool-multi-repo`
+
+### `multi-repo`
+
+Orchestrate one cross-repo requirement across pre-registered repositories: inspect their structure, or run an approved plan + frozen contract that materializes the contract, implements each repo in parallel, validates each repo, and auto-retries failures. Each repo commits its own work.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "description": "\"inspect\" (read each registered repo's structure) or \"run\" (execute an approved plan + frozen contract across repos)."
+    },
+    "repoIds": {
+      "type": "array",
+      "description": "For \"inspect\": restrict to these repo ids. Omit for every registered repo.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "plan": {
+      "type": "string",
+      "description": "For \"run\": the cross-repo plan in natural language."
+    },
+    "contract": {
+      "type": "object",
+      "description": "For \"run\": the frozen contract to materialize into the contract repo before implementation.",
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "openapi | proto | types"
+        },
+        "content": {
+          "type": "string",
+          "description": "The contract content to write verbatim."
+        }
+      }
+    },
+    "repoAssignments": {
+      "type": "array",
+      "description": "For \"run\": one task per repo that implements against the frozen contract.",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "repoId": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "action"
+  ]
+}
+```
+
+Source: [`packages/multi-repo/tool-multi-repo/src/index.ts`](../packages/multi-repo/tool-multi-repo/src/index.ts)
+
+A fixed wave script materializes a frozen contract, then implements each registered repo in parallel against it, validates each repo, and auto-retries failures. The model supplies the plan, contract, and assignments; approval freezes the contract before dispatch.
 
 <a id="deepseek-aidsh-tool-skill"></a>
 

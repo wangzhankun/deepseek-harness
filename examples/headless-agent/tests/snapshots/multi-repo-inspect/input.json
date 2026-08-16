@@ -1,0 +1,8 @@
+{
+  "steps": [
+    {
+      "op": "prompt",
+      "text": "Inspect the registered multi-repo workspace and report each repo's structure."
+    }
+  ]
+}
