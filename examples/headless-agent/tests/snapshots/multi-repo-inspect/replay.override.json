@@ -3,8 +3,8 @@
     "kind": "chunks",
     "chunks": [
       { "type": "block-start", "index": 0, "blockType": "tool-call" },
-      { "type": "tool-call-delta", "index": 0, "id": "call_inspect", "name": "multi-repo", "argumentsDelta": "{\"action\":\"inspect\"}" },
-      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_inspect", "name": "multi-repo", "arguments": "{\"action\":\"inspect\"}" } },
+      { "type": "tool-call-delta", "index": 0, "id": "call_inspect", "name": "multi-repo", "argumentsDelta": "{\"action\":\"inspect\",\"workspaceId\":\"00000000-0000-4000-8000-000000000050\"}" },
+      { "type": "block-end", "index": 0, "block": { "type": "tool-call", "id": "call_inspect", "name": "multi-repo", "arguments": "{\"action\":\"inspect\",\"workspaceId\":\"00000000-0000-4000-8000-000000000050\"}" } },
       { "type": "usage", "usage": { "inputTokens": 20, "outputTokens": 8 } },
       { "type": "finish", "reason": { "kind": "tool-calls" } }
     ]

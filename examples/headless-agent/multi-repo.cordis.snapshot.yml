@@ -1,7 +1,9 @@
 # Replay counterpart to cordis.yml for the shipped multi-repo inspect snapshot.
-# Adds the multi-repo tool (inspect needs ctx.subprocess, which the base
-# composition already provides) and swaps the live DeepSeek adapter for the
-# keyless replay adapter, exactly as the ralph-loop snapshot does.
+# Adds the multi-repo workspace host services + the multi-repo tool (inspect
+# needs ctx.subprocess, which the base composition already provides, plus the
+# workspace + worktree services the refactored tool injects) and swaps the live
+# DeepSeek adapter for the keyless replay adapter, exactly as the ralph-loop
+# snapshot does.
 - id: base
   name: '@deepseek-ai/cordis-plugin-include'
   config:
@@ -13,6 +15,20 @@
       - insert:
           - id: llm-replay
             name: '@deepseek-ai/dsh-llm-replay'
+          - id: storage
+            name: '@deepseek-ai/dsh-storage'
+          - id: storage-json
+            name: '@deepseek-ai/dsh-storage-json'
+            config:
+              root: !!js process.cwd() + '/.dsh-storage'
+          - id: storage-domain
+            name: '@deepseek-ai/dsh-storage-domain'
+            config:
+              backend: json
+          - id: multi-repo-workspace
+            name: '@deepseek-ai/dsh-multi-repo-workspace'
+          - id: multi-repo-worktrees
+            name: '@deepseek-ai/dsh-multi-repo-workspace/src/worktree.ts'
           - id: tool-multi-repo
             name: '@deepseek-ai/dsh-tool-multi-repo'
             config:

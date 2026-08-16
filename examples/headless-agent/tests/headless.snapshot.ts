@@ -811,10 +811,29 @@ describe('headless stream-json snapshots', () => {
         await writeFile(join(repoPath, 'README.md'), 'api repo\n')
         spawnSync('git', ['add', 'README.md'], { cwd: repoPath })
         spawnSync('git', ['commit', '-q', '-m', 'init'], { cwd: repoPath })
-        // Seed the multi-repo settings registry under $DSH_HOME/settings.yaml.
-        await mkdir(join(cwd, '.dsh'), { recursive: true })
-        await writeFile(join(cwd, '.dsh', 'settings.yaml'),
-          `multi-repo:\n  repos:\n    - id: api\n      path: ${repoPath}\n      role: api\n`)
+        // Seed the multi-repo workspace registry in the storage-domain JSON file.
+        // The refactored tool reads `ctx.multiRepoWorkspaces.get(workspaceId)`,
+        // and the snapshot composition mounts dsh-storage-json rooted at
+        // $cwd/.dsh-storage, so the registry opens this pre-seeded `multirepo.json`.
+        await mkdir(join(cwd, '.dsh-storage'), { recursive: true })
+        const wsId = '00000000-0000-4000-8000-000000000050'
+        const now = '2026-08-16T00:00:00.000Z'
+        await writeFile(join(cwd, '.dsh-storage', 'multirepo.json'), JSON.stringify({
+          unit: { name: 'multirepo', version: 1 },
+          global: { initialized: true, workspaceIds: [wsId] },
+          tables: {
+            workspaces: {
+              [wsId]: {
+                title: 'fleet',
+                repos: [{ id: 'api', path: repoPath, role: 'api' }],
+                contract: null,
+                identity: null,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+          },
+        }, null, 2) + '\n')
       },
       inspect: async (cwd) => {
         const logs = await persistedLogs(cwd)
