@@ -1,0 +1,22 @@
+# The dsh-multi-repo-host bundle patch: human-created, UI-managed multi-repo
+# workspaces over the dsh-base layer. Mount it over the `web` profile via
+# `dsh --profile web --patch <this-file>` (the web profile provides the api-proxy
+# host, the user-questions provider, and the webserver the UI needs).
+#
+# This bundle inserts the multi-repo host services (workspace registry + git
+# worktree) and the wave-only multi-repo tool. The multi-repo workspace CRUD
+# RPC namespace and the main-agent task-boot path are added by the bundle's
+# runtime plugin over the composed context; the browser UI ships separately in
+# @deepseek-ai/dsh-multi-repo-client.
+- insert:
+    - id: multi-repo-workspace
+      name: '@deepseek-ai/dsh-multi-repo-workspace'
+
+    - id: multi-repo-tool
+      name: '@deepseek-ai/dsh-tool-multi-repo'
+      config:
+        subagentProvider: spawn
+
+    - id: multi-repo-host-runtime
+      name: '@deepseek-ai/dsh-multi-repo-host'
+      inject: [multiRepoWorkspaces, worktrees]

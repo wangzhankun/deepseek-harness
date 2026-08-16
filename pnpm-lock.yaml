@@ -5510,6 +5510,24 @@ importers:
         specifier: ^2026.7.4
         version: 2026.7.10(zod@4.4.3)
 
+  packages/multi-repo/multi-repo-host:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-invariants':
+        specifier: workspace:^
+        version: link:../../runtime-diagnostics/invariants
+      '@deepseek-ai/dsh-multi-repo-workspace':
+        specifier: workspace:^
+        version: link:../multi-repo-workspace
+      '@deepseek-ai/dsh-system-prompt':
+        specifier: workspace:^
+        version: link:../../core/system-prompt
+      '@deepseek-ai/dsh-tool-multi-repo':
+        specifier: workspace:^
+        version: link:../tool-multi-repo
+
   packages/multi-repo/multi-repo-workspace:
     dependencies:
       zod:
