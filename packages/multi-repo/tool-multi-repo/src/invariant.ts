@@ -17,9 +17,9 @@ export const inject = ['invariants']
 /**
  * No runtime invariant: this tool owns no independent event stream. It reuses
  * the `tool-workflow/*` durable run record (the workflow engine owns those
- * events and their invariant); plan/contract/approval are captured in the
- * tool-call args and the `userQuestions` answer, not in events this package
- * declares.
+ * events and their invariant); the plan and contract are captured in the
+ * tool-call args, and the workspace (repos, contract location, identity) is
+ * owned by `ctx.multiRepoWorkspaces` — not in events this package declares.
  */
 const install: InvariantInstaller = () => {}
 

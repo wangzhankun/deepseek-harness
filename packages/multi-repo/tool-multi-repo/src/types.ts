@@ -1,67 +1,15 @@
 /**
- * Type-only contracts for the multi-repo orchestration tool: the persisted
- * registry shape, the model-facing tool args, and the fixed wave script's
- * structured handoff. No runtime code lives here.
+ * Type-only contracts for the multi-repo orchestration tool: the model-facing
+ * tool args and the fixed wave script's structured handoff. The persisted
+ * workspace shape (repos, contract location, git identity) lives in
+ * `@deepseek-ai/dsh-multi-repo-workspace`; this tool reads it from there at
+ * run time. No runtime code lives here.
  *
  * @module @deepseek-ai/dsh-tool-multi-repo/types
  */
 
 /** The kind of shared contract the multi-repo workspace coordinates around. */
 export type ContractKind = 'openapi' | 'proto' | 'types'
-
-/**
- * Where the shared contract lives, recorded once at onboarding. `repoId` names
- * a registered repo and `path` is the contract file's path relative to that
- * repo's root. The contract kind and content are per-run (in
- * {@link FrozenContract}); only the location is per-registry.
- */
-export interface ContractLocation {
-  readonly repoId: string
-  readonly path: string
-}
-
-/**
- * Optional per-registry git authorship baked into each repo's implement prompt
- * as a `git -c user.name=… -c user.email=…` instruction. Soft enforcement: the
- * model may deviate; the repo's own git config is the fallback.
- */
-export interface GitIdentity {
-  readonly name: string
-  readonly email: string
-}
-
-/** One registered repository in the multi-repo workspace. */
-export interface RepoRecord {
-  /** Stable identifier the model uses to name this repo in assignments. */
-  readonly id: string
-  /** Absolute path to the repository working tree. */
-  readonly path: string
-  /** Free-text role (e.g. `api`, `client`, `docs`). */
-  readonly role: string
-}
-
-/**
- * The persisted multi-repo workspace registry. Stored under the `multi-repo`
- * settings namespace in `~/.dsh/settings.yaml`; editable (add/remove repos);
- * hot-reloaded. Not named `workspace` — that noun is taken by
- * `ctx.workspaceRegistry` (a session-grouping entity).
- */
-export interface MultiRepoRegistry {
-  readonly repos: RepoRecord[]
-  /**
-   * Where the shared contract lives, once onboarded. `null` until the
-   * one-time onboarding question is answered; recorded thereafter.
-   */
-  readonly contract: ContractLocation | null
-  /** Optional per-registry git authorship for commits; `null` when unset. */
-  readonly identity: GitIdentity | null
-}
-
-/** One repo's task assignment within a `run` call. */
-export interface RepoAssignment {
-  readonly repoId: string
-  readonly task: string
-}
 
 /** The frozen contract a `run` call lands across repos. */
 export interface FrozenContract {
@@ -70,11 +18,24 @@ export interface FrozenContract {
   readonly content: string
 }
 
+/** One repo's task assignment within a `run` call. */
+export interface RepoAssignment {
+  readonly repoId: string
+  readonly task: string
+}
+
 /** The model-facing `run` action args. */
 export interface MultiRepoRunArgs {
+  /** The workspace to run against; resolves repos, contract location, and identity. */
+  readonly workspaceId: string
+  /**
+   * The worktree name (branch) for this task. Each repo in the workspace gets its
+   * own `git worktree add` under this name; the wave roots each child there.
+   */
+  readonly worktreeName: string
   /** The cross-repo plan, in natural language. */
   readonly plan: string
-  /** The contract frozen at approval, materialized into the contract repo first. */
+  /** The frozen contract, materialized into the contract repo's worktree first. */
   readonly contract: FrozenContract
   /** One task per repo that must implement against the frozen contract. */
   readonly repoAssignments: readonly RepoAssignment[]
@@ -82,7 +43,9 @@ export interface MultiRepoRunArgs {
 
 /** The model-facing `inspect` action args. */
 export interface MultiRepoInspectArgs {
-  /** Restrict to these repo ids; omit for every registered repo. */
+  /** The workspace whose repos to inspect. */
+  readonly workspaceId: string
+  /** Restrict to these repo ids; omit for every repo in the workspace. */
   readonly repoIds?: readonly string[]
 }
 
@@ -101,11 +64,13 @@ export interface RepoWaveResult {
 /**
  * The plain schema-derived view of the tool args, matching the parameters
  * `defineTool` infers. Used by `presentCall`/`presentResult`/`render`/`execute`
- * entry points where the registry is checked; `action` is a plain `string`
- * here (the schema enforces `inspect`/`run`) and narrowed inside `execute`.
+ * entry points; `action` is a plain `string` here (the schema enforces
+ * `inspect`/`run`) and narrowed inside `execute`.
  */
 export interface MultiRepoArgsView {
   readonly action: string
+  readonly workspaceId?: string
+  readonly worktreeName?: string
   readonly repoIds?: readonly string[]
   readonly plan?: string
   readonly contract?: { readonly kind?: string; readonly content?: string }

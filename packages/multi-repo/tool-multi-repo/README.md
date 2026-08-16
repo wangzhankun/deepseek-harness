@@ -2,26 +2,36 @@
 
 English | [中文](README.zh.md)
 
-The model-facing `multi-repo` tool coordinates one cross-repo requirement across pre-registered repositories. A root agent inspects each repository, then drafts a plan plus a frozen contract and submits them; the tool gets ONE human approval (which freezes the contract), then runs a fixed wave script through [`ctx.workflowEngine`](../../workflow/workflow/README.md): materialize the contract, implement each repo in parallel against the frozen contract, validate each repo, and auto-retry failures. Each repo's subagent runs rooted in its own repository (via the per-call `cwd` extension) and commits there; the user opens PRs manually. The [multi-repo Agent Note](../../../.agents/notes/implemented/architecture/2026-08-16-multi-repo-orchestration-tool.md) owns the design.
+The model-facing `multi-repo` tool fans one task's frozen contract across the
+repos of one multi-repo workspace, running a fixed wave script through
+[`ctx.workflowEngine`](../../workflow/workflow/README.md): materialize the contract, implement each
+repo in parallel against it, validate each repo, and auto-retry failures. Each
+repo's subagent runs rooted in its own git worktree (created under the task's
+worktree name, via [`ctx.worktrees`](../multi-repo-workspace/README.md)) and commits there; the user
+opens PRs manually. The [multi-repo Agent Note](../../../.agents/notes/implemented/architecture/2026-08-16-multi-repo-orchestration-tool.md) owns the design.
+
+The wave order is fixed and deployment-owned: contract-materialize → per-repo implement (parallel) → per-repo validate (parallel) → retry failing repos. The model supplies data only (workspace id, worktree name, plan, contract, assignments); it cannot alter the wave order, contract, or retry policy. `parallel()` + `await` is the wave barrier; `pipeline()` is not used.
+
+This tool reads the workspace (repos, contract location, git identity) from `ctx.multiRepoWorkspaces` at run time and mutates no persisted state itself — the workspace is UI-owned and persisted by [`@deepseek-ai/dsh-multi-repo-workspace`](../multi-repo-workspace/README.md). It creates the per-repo worktrees (idempotent) before dispatching the wave. There is no plan-approval gate here — the main agent that calls this tool owns design; the contract is frozen by being passed in `args` and materialized verbatim.
+
+Validation failures auto-retry with no hard round cap; convergence is the orchestrator's call and the user may cancel via the parent step's signal. The terminal result reports rounds, per-repo implement output, and repos still failing validation.
 
 ## Contract
 
 `multi-repo({ action, ... })` has two actions:
 
-- **`inspect`** — runs read-only `git status` / `git ls-files` in each registered repo (via raw `ctx.subprocess.spawn`, unfenced like `tool-fs-search`'s ripgrep) and returns each repo's branch, dirty flag, and tracked files. The root agent uses this to draft a plan and contract.
-- **`run`** — takes `{ plan, contract: { kind, content }, repoAssignments: [{ repoId, task }] }`, validates every assignment repo is registered, asks for ONE plan approval, then runs the fixed wave script.
+- **`inspect`** — runs read-only `git status` / `git ls-files` in each repo of the workspace (via raw `ctx.subprocess.spawn`, unfenced like `tool-fs-search`'s ripgrep) and returns each repo's branch, dirty flag, and tracked files. The main agent uses this to draft a plan and contract.
+- **`run`** — takes `{ workspaceId, worktreeName, plan, contract: { kind, content }, repoAssignments: [{ repoId, task }] }`, validates every assignment repo is registered in the workspace, resolves the contract location from the workspace, creates one worktree per repo under `worktreeName`, then runs the fixed wave script.
 
-The plan and contract are the approval review detail. The contract is **frozen at approval**: it is immutable within one run, materialized verbatim into the contract repo first, and each repo implements against the frozen text. The contract evolves only between tasks, when the root agent drafts a new one for the next `run`.
+The contract is **frozen within one run**: it is immutable, materialized verbatim into the contract repo's worktree first, and each repo implements against the frozen text. The contract evolves only between tasks, when the main agent drafts a new one for the next `run`.
 
-The wave order is fixed and deployment-owned: contract-materialize → per-repo implement (parallel) → per-repo validate (parallel) → retry failing repos. The model supplies data only; it cannot alter the wave order, contract, or retry policy. `parallel()` + `await` is the wave barrier; `pipeline()` is not used.
-
-Validation failures auto-retry with no hard round cap; convergence is the orchestrator's call and the user may cancel via the parent step's signal. The terminal result reports rounds, per-repo implement output, and repos still failing validation.
-
-The persisted registry lives under the `multi-repo` settings namespace in `~/.dsh/settings.yaml`: `{ repos: [{ id, path, role }], contract: { repoId, path }, identity: { name, email } }`. It is editable (add/remove repos) and hot-reloaded. The namespace is `multi-repo`, not `workspace` — that noun is taken by `ctx.workspaceRegistry`.
+The workspace must have a contract location set before `run` (`setContract` on the workspace entity); otherwise the tool fails loud.
 
 ## Commits
 
-Each repo's implement subagent runs with its `header.cwd` set to that repo's path (the per-call `cwd` extension). The bash-sandbox `workspace-write` fence is bound to the session cwd, so it naturally covers that repo; the subagent commits with its ordinary bash tool. Git authorship is soft: the registry `identity` is baked into the implement prompt as a `git -c user.name=… -c user.email=…` instruction; the model may deviate and the repo's own git config is the fallback.
+Each repo's implement subagent runs with its `header.cwd` set to that repo's worktree path (`<repo>/.dsh-worktrees/<worktreeName>`), resolved through the per-call `cwd` extension from `SubagentStartRequest`. The bash-sandbox `workspace-write` fence is bound to the session cwd, so it naturally covers that worktree; the subagent commits with its ordinary bash tool. Git authorship is soft: the workspace `identity` is baked into the implement prompt as a `git -c user.name=… -c user.email=…` instruction; the model may deviate and the repo's own git config is the fallback.
+
+Parallel tasks use distinct `worktreeName` values, so each repo's worktrees never interfere.
 
 ## Lifecycle and cancellation
 
@@ -39,7 +49,6 @@ The pending call is a `generic` card titled `multi-repo: inspect` or `multi-repo
 | `inspectMaxBytes` | `65536` | Per-repo inspect stdout cap in bytes. |
 | `inspectStderrMaxBytes` | `8192` | Per-repo inspect stderr cap in bytes. |
 | `subprocessGraceMs` | `5000` | Subprocess terminate-escalation grace in ms. |
-| `approvalDetailMaxChars` | `12000` | Max characters of the plan+contract in the approval detail. |
 | `resultMaxChars` | `16384` | Max characters of the rendered terminal result text. |
 
 All config values are normalized and validated when the plugin applies, including direct application outside Loader schema normalization.
@@ -55,7 +64,7 @@ Every parent request in this plugin's registration scope receives the fixed guid
 ##### multi-repo guidance
 
 ```markdown
-Use the multi-repo tool ONLY when the user asks for cross-repo coordinated work spanning multiple pre-registered repositories. First call it with action "inspect" to gather each repo's structure, then draft a plan plus a frozen contract and call it with action "run". The run asks for ONE plan approval before dispatch; the contract is frozen at approval and materialized first, then each repo implements in parallel and is validated against the contract. Each repo commits its own work; the user opens PRs manually.
+Use the multi-repo tool ONLY when the user asks for cross-repo coordinated work spanning the repos of one multi-repo workspace. First call it with action "inspect" to gather each repo's structure, then draft a plan plus a frozen contract and call it with action "run" with a worktree name. Each repo's subagent runs rooted in its own worktree under that name; the contract is materialized into the contract repo's worktree first, then each repo implements in parallel and is validated against the contract. The wave order, contract, and retry policy are fixed and deployment-owned; supply data only.
 ```
 
 #### Token effect
@@ -70,7 +79,7 @@ Prefix-stable while the plugin scope and guidance text are unchanged.
 
 #### What the model sees
 
-The generated [`multi-repo` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-multi-repo) exposes `action` (required), plus `repoIds` (inspect), and `plan` / `contract` / `repoAssignments` (run). The wave script, retry policy, registry schema, and approval flow are deployment-owned and absent from the call schema.
+The generated [`multi-repo` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-multi-repo) exposes `action` (required), `workspaceId` (required), plus `worktreeName` (run), `repoIds` (inspect), and `plan` / `contract` / `repoAssignments` (run). The wave script, retry policy, and workspace model are deployment-owned and absent from the call schema.
 
 #### Token effect
 
@@ -96,9 +105,9 @@ Each fresh child has an independent request cache. The parent result appends aft
 
 ## Known Limitations and Deferred Work
 
-- **Git identity is soft** — the registry `identity` is a prompt instruction, not enforced; the model may deviate and the repo's own git config is the fallback. Hard enforcement would require per-child env injection into the bash executor on the workflow `agent()` path, which has no existing hook.
-- **No automatic PRs** — each repo commits to a local branch; opening PRs is the user's manual step.
+- **Git identity is soft** — the workspace `identity` is a prompt instruction, not enforced; the model may deviate and the repo's own git config is the fallback. Hard enforcement would require per-child env injection into the bash executor on the workflow `agent()` path, which has no existing hook.
+- **No automatic PRs** — each repo commits to a worktree branch; opening PRs is the user's manual step.
 - **Unbounded retry** — validation failures retry with no hard round cap; convergence is the orchestrator's decision and the user cancels via the parent step's signal.
-- **Contract location is per-registry** — the one-time onboarding picks one registered repo to host the contract; cross-repo contract distribution beyond the contract repo is deferred.
-- **No durable orchestration state beyond the run record** — plan/contract are captured in the tool-call args; the run record reuses `tool-workflow/*`; there is no resumable multi-wave checkpoint across process restart.
+- **Contract location is per-workspace** — one repo hosts the contract; cross-repo contract distribution beyond the contract repo is deferred (the wave inlines the contract content into each implement prompt, so other repos read it from there).
+- **No durable orchestration state beyond the run record** — plan/contract are captured in the tool-call args; the run record reuses `tool-workflow/*`; there is no resumable multi-wave checkpoint across process restart. Worktrees survive a restart as ordinary git state, rediscoverable via `ctx.worktrees.list()`.
 - **Inspect is git-only** — structure probing runs `git status` / `git ls-files`; language-specific structure (LSP, manifest parsing) is deferred.

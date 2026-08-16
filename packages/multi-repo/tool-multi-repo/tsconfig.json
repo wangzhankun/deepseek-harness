@@ -39,10 +39,7 @@
       "path": "../../subprocess/subprocess"
     },
     {
-      "path": "../../interaction/user-questions"
-    },
-    {
-      "path": "../../settings/settings"
+      "path": "../../multi-repo/multi-repo-workspace"
     },
     {
       "path": "../../workflow/workflow"

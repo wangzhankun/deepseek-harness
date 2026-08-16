@@ -1,35 +1,25 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { Context } from '@deepseek-ai/cordis'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { CallId } from '@deepseek-ai/dsh-llm'
-import { SettingsProvider, settingsNamespace, type SettingsNamespace } from '@deepseek-ai/dsh-settings'
 import { SessionId } from '@deepseek-ai/dsh-session'
+import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import SubagentRuntime, { type SubagentCapabilities, type SubagentProvider, type SubagentRun, type SubagentStartRequest } from '@deepseek-ai/dsh-subagent'
-import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
-import UserQuestionService, { type AskUserQuestionRequest, type UserQuestionProvider } from '@deepseek-ai/dsh-user-questions'
+import Storage from '@deepseek-ai/dsh-storage'
+import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import MultiRepoWorkspaceRegistry from '@deepseek-ai/dsh-multi-repo-workspace'
+import WorktreeService from '@deepseek-ai/dsh-multi-repo-workspace/src/worktree.ts'
 import { WorkflowEngine, WorkflowRunId } from '@deepseek-ai/dsh-workflow'
 import type { WorkflowResult, WorkflowRun, WorkflowStartRequest } from '@deepseek-ai/dsh-workflow'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import type { MultiRepoRegistry } from '../src/types.ts'
+import type { ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 import * as toolMultiRepo from '../src/index.ts'
-
-const APPROVE_LABEL = 'Approve'
-const REVISE_LABEL = 'Revise plan'
-const MULTI_REPO_NAMESPACE = settingsNamespace('multi-repo')
-
-/** Writable in-memory settings provider (the permission-presets test pattern). */
-class MemorySettings extends SettingsProvider {
-  readonly doc: Record<string, unknown> = {}
-  readonly writable = true
-  protected load(): Promise<Record<string, unknown>> {
-    return Promise.resolve(structuredClone(this.doc))
-  }
-  protected persist(ns: SettingsNamespace, section: Record<string, unknown>): Promise<void> {
-    this.doc[ns] = structuredClone(section)
-    return Promise.resolve()
-  }
-}
 
 /** A workflow engine that records the start request and settles on demand. */
 class StubEngine extends WorkflowEngine {
@@ -60,34 +50,23 @@ class StubProvider implements SubagentProvider {
   }
 }
 
-/** A user-questions provider that returns a fixed answer and records the ask. */
-function answerProvider(answerLabel: string): UserQuestionProvider & { seen: AskUserQuestionRequest[] } {
-  const seen: AskUserQuestionRequest[] = []
-  return {
-    seen,
-    async ask(request) {
-      seen.push(request)
-      const id = request.questions[0]?.id ?? 'q'
-      return { answers: [{ id, selected: [answerLabel] }] }
-    },
-  }
-}
-
-const REPOS = [{ id: 'api', path: '/repos/api', role: 'api' }, { id: 'client', path: '/repos/client', role: 'client' }]
-
-/** Mount the tool over an in-memory settings provider (seeding the registry) and stubbed workflow + questions. */
-async function mount(registry: Pick<MultiRepoRegistry, 'contract' | 'identity'>, provider: UserQuestionProvider) {
+/** Mount the tool over the workspace registry, worktree service, and a stubbed workflow engine. */
+async function mount() {
   const ctx = new Context()
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(AgentLoop, { agents: [] })
   await ctx.plugin(SubagentRuntime)
   ctx.subagents.registerProvider(new StubProvider())
-  await ctx.plugin(UserQuestionService)
-  ctx.userQuestions.registerProvider(provider)
-  await ctx.plugin(MemorySettings)
+  await ctx.plugin(LocalSubprocessRuntime)
+  await ctx.plugin(Storage)
+  ctx.storage.backend.register('memory', new MemoryStorageBackend(new MemoryMediaPool()))
+  const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
+  ctx.storage.mount('domain', facility)
+  ctx.provide('storageDomain', facility)
+  await ctx.plugin(MultiRepoWorkspaceRegistry)
+  await ctx.plugin(WorktreeService)
   await ctx.plugin(StubEngine)
-  await ctx.plugin(toolMultiRepo, { subagentProvider: 'stub' } as toolMultiRepo.Config)
-  await ctx.settings.update(MULTI_REPO_NAMESPACE, { repos: REPOS, contract: registry.contract, identity: registry.identity })
+  await ctx.plugin(toolMultiRepo, { subagentProvider: 'stub' })
   ctx.llm.registerAdapter(['mock'], new MockAdapter([]))
   const parentHandle = await ctx.agents.create({
     sessionId: SessionId('multi-repo-parent'),
@@ -106,13 +85,41 @@ function execute(ctx: Context, args: unknown, agent: { id: unknown }): Promise<T
   })
 }
 
-const CONTRACT = { kind: 'openapi' as const, repoId: 'api', path: 'openapi.yaml' }
+/** Create a real git repo at a temp dir with one initial commit. */
+async function makeRepo(id: string, role: string): Promise<{ id: string; path: string; role: string }> {
+  const dir = await mkdtemp(join(tmpdir(), `mr-tool-${id}-`))
+  spawnSync('git', ['init', '-q', '-b', 'main', dir], { stdio: 'ignore' })
+  spawnSync('git', ['config', 'user.name', 'test'], { cwd: dir, stdio: 'ignore' })
+  spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir, stdio: 'ignore' })
+  spawnSync('git', ['commit', '-q', '--allow-empty', '-m', 'init'], { cwd: dir, stdio: 'ignore' })
+  return { id, path: dir, role }
+}
 
 describe('dsh-tool-multi-repo', () => {
-  it('starts the wave after approval and returns the run result', async () => {
-    const { ctx, engine, parent } = await mount({ contract: CONTRACT, identity: null }, answerProvider(APPROVE_LABEL))
+  let repos: { id: string; path: string; role: string }[] = []
+  afterEach(async () => {
+    await Promise.all(repos.map(repo => rm(repo.path, { recursive: true, force: true })))
+    repos = []
+  })
+
+  async function mountWithWorkspace(reposConfig: { id: string; path: string; role: string }[], contractRepoId: string) {
+    const mounted = await mount()
+    const ws = await mounted.ctx.multiRepoWorkspaces.create('fleet')
+    for (const repo of reposConfig) {
+      await ws.setRepo(repo)
+    }
+    await ws.setContract({ repoId: contractRepoId, path: 'contract.yaml' })
+    return { ...mounted, ws }
+  }
+
+  it('starts the wave after resolving worktrees and returns the run result', async () => {
+    const api = await makeRepo('api', 'api'); repos.push(api)
+    const client = await makeRepo('client', 'client'); repos.push(client)
+    const { ctx, engine, parent, ws } = await mountWithWorkspace([api, client], 'api')
     const pending = execute(ctx, {
       action: 'run',
+      workspaceId: ws.id,
+      worktreeName: 'add-health',
       plan: 'Add a /health endpoint and its client call.',
       contract: { kind: 'openapi', content: 'paths:\n  /health:\n    get:\n      responses: { "200": { description: ok } }' },
       repoAssignments: [{ repoId: 'api', task: 'Add the /health route.' }, { repoId: 'client', task: 'Call /health.' }],
@@ -130,45 +137,63 @@ describe('dsh-tool-multi-repo', () => {
     expect(value.result.rounds).toBe(1)
     expect(value.result.failing).toEqual([])
     expect(engine.disposed).toBe(1)
+    // Each repo got a worktree under the task name.
+    const scriptArgs = engine.requests[0]!.args as { repos: { id: string; path: string }[]; contractRepoPath: string }
+    expect(scriptArgs.contractRepoPath).toContain('.dsh-worktrees/add-health')
+    expect(scriptArgs.repos.map(r => r.id)).toEqual(['api', 'client'])
+    for (const repo of scriptArgs.repos) expect(repo.path).toContain('.dsh-worktrees/add-health')
   })
 
-  it('throws when the user revises instead of approving', async () => {
-    const reviseProvider: UserQuestionProvider & { seen: AskUserQuestionRequest[] } = {
-      seen: [],
-      async ask(request) {
-        this.seen.push(request)
-        return { answers: [{ id: request.questions[0]?.id ?? 'q', selected: [REVISE_LABEL] }] }
-      },
-    }
-    const { ctx, engine, parent } = await mount({ contract: CONTRACT, identity: null }, reviseProvider)
+  it('rejects a run whose repo is not registered in the workspace', async () => {
+    const api = await makeRepo('api', 'api'); repos.push(api)
+    const { ctx, engine, parent, ws } = await mountWithWorkspace([api], 'api')
     const result = await execute(ctx, {
       action: 'run',
-      plan: 'A plan the user rejects.',
-      contract: { kind: 'openapi', content: 'contract' },
-      repoAssignments: [{ repoId: 'api', task: 'do it' }],
-    }, parent)
-    expect(result.isError).toBe(true)
-    expect(engine.requests.length).toBe(0)
-  })
-
-  it('rejects a run assignment whose repo is not registered', async () => {
-    const { ctx, parent } = await mount({ contract: CONTRACT, identity: null }, answerProvider(APPROVE_LABEL))
-    const result = await execute(ctx, {
-      action: 'run',
+      workspaceId: ws.id,
+      worktreeName: 'task-1',
       plan: 'A plan.',
       contract: { kind: 'openapi', content: 'contract' },
       repoAssignments: [{ repoId: 'ghost', task: 'not registered' }],
     }, parent)
     expect(result.isError).toBe(true)
+    expect(engine.requests.length).toBe(0)
   })
 
   it('rejects a run with no repo assignments', async () => {
-    const { ctx, parent } = await mount({ contract: CONTRACT, identity: null }, answerProvider(APPROVE_LABEL))
+    const api = await makeRepo('api', 'api'); repos.push(api)
+    const { ctx, parent, ws } = await mountWithWorkspace([api], 'api')
     const result = await execute(ctx, {
       action: 'run',
+      workspaceId: ws.id,
+      worktreeName: 'task-2',
       plan: 'A plan.',
       contract: { kind: 'openapi', content: 'contract' },
       repoAssignments: [],
+    }, parent)
+    expect(result.isError).toBe(true)
+  })
+
+  it('rejects a run with no contract location set', async () => {
+    const api = await makeRepo('api', 'api'); repos.push(api)
+    const mounted = await mount()
+    const ws = await mounted.ctx.multiRepoWorkspaces.create('fleet')
+    await ws.setRepo(api)
+    const result = await execute(mounted.ctx, {
+      action: 'run',
+      workspaceId: ws.id,
+      worktreeName: 'task-3',
+      plan: 'A plan.',
+      contract: { kind: 'openapi', content: 'contract' },
+      repoAssignments: [{ repoId: 'api', task: 'do it' }],
+    }, mounted.parent)
+    expect(result.isError).toBe(true)
+  })
+
+  it('rejects an unknown workspaceId', async () => {
+    const { ctx, parent } = await mount()
+    const result = await execute(ctx, {
+      action: 'inspect',
+      workspaceId: '00000000-0000-4000-8000-000000000000',
     }, parent)
     expect(result.isError).toBe(true)
   })

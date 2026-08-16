@@ -2,103 +2,106 @@
 
 [English](README.md) | 中文
 
-面向模型的 `multi-repo` 工具在一个跨仓需求横跨多个预注册仓库时进行协调。根 agent 先检视每个仓库，再起草一份计划加冻结契约并提交；工具获得一次人工批准（批准即冻结契约），随后通过 [`ctx.workflowEngine`](../../workflow/workflow/README.md) 运行一段固定波次脚本：落盘契约、让每个仓并行针对冻结契约实现、校验每个仓、并自动重试失败项。每个仓的 subagent 以自己的仓库为根目录运行（借助 per-call `cwd` 扩展）并在其中提交；用户手动开启 PR。设计由 [multi-repo Agent Note](../../../.agents/notes/implemented/architecture/2026-08-16-multi-repo-orchestration-tool.md) 记录。
+面向模型的 `multi-repo` 工具把一个任务的冻结契约扇出到一个多 repo workspace 的各 repo 上，通过 [`ctx.workflowEngine`](../../workflow/workflow/README.md) 运行固定 wave 脚本：先落盘契约，然后并行实现各 repo、并行校验各 repo，失败自动重试。每个 repo 的子代理运行在各自 git worktree 中（按任务 worktree 名创建，通过 [`ctx.worktrees`](../multi-repo-workspace/README.md)），并在那里提交；用户手动开 PR。设计见 [multi-repo Agent Note](../../../.agents/notes/implemented/architecture/2026-08-16-multi-repo-orchestration-tool.md)。
+
+wave 顺序固定、由部署拥有：契约落盘 → 各 repo 并行实现 → 各 repo 并行校验 → 失败重试。模型只提供数据（workspace id、worktree 名、plan、契约、assignments），不能改 wave 顺序、契约或重试策略。`parallel()` + `await` 是 wave barrier；不使用 `pipeline()`。
+
+本工具在运行时从 `ctx.multiRepoWorkspaces` 读取 workspace（repos、契约位置、git 身份），自身不修改任何持久状态——workspace 由 UI 拥有、由 [`@deepseek-ai/dsh-multi-repo-workspace`](../multi-repo-workspace/README.md) 持久化。它在派发 wave 前创建各 repo 的 worktree（幂等）。这里没有 plan-approval 门——调用本工具的主代理负责设计；契约通过 `args` 传入并被原样落盘而冻结。
+
+校验失败以无硬性 round 上限自动重试；收敛是编排器的决定，用户可通过 parent step 的 signal 取消。最终结果汇报轮数、各 repo 实现输出、仍校验失败的 repo。
 
 ## Contract
 
 `multi-repo({ action, ... })` 有两个动作：
 
-- **`inspect`** — 在每个已注册仓库中运行只读的 `git status` / `git ls-files`（通过 raw `ctx.subprocess.spawn`，不经过沙箱栅栏，与 `tool-fs-search` 的 ripgrep 一致），返回每个仓的分支、脏标志与受追踪文件。根 agent 据此起草计划与契约。
-- **`run`** — 接收 `{ plan, contract: { kind, content }, repoAssignments: [{ repoId, task }] }`，校验每个分派仓库都已注册，请求一次计划批准，随后运行固定波次脚本。
+- **`inspect`** —— 对 workspace 的每个 repo 运行只读 `git status` / `git ls-files`（通过裸 `ctx.subprocess.spawn`，unfenced，同 `tool-fs-search` 的 ripgrep），返回各 repo 的分支、dirty 标记和已跟踪文件。主代理据此起草 plan 和契约。
+- **`run`** —— 接收 `{ workspaceId, worktreeName, plan, contract: { kind, content }, repoAssignments: [{ repoId, task }] }`，校验每个 assignment 的 repo 已注册到 workspace，从 workspace 解析契约位置，按 `worktreeName` 为每个 repo 创建 worktree，然后运行固定 wave 脚本。
 
-计划与契约是批准评审的 detail。契约在批准时**冻结**：在一次 run 内不可变，先逐字落盘到契约仓库，每个仓再针对冻结文本实现。契约只在任务之间演化——根 agent 为下一个 `run` 起草新契约。
+契约在一次 run 内**冻结**：不可变、原样落盘到契约 repo 的 worktree，各 repo 据此实现。契约只在任务之间演进，即主代理为下一次 `run` 起草新契约。
 
-波次顺序固定且由部署方拥有：契约落盘 → 每仓实现（并行）→ 每仓校验（并行）→ 重试失败仓库。模型只提供数据，无法更改波次顺序、契约或重试策略。`parallel()` + `await` 即波次 barrier；不使用 `pipeline()`。
+`run` 之前 workspace 必须已设置契约位置（workspace 实体的 `setContract`）；否则工具明确报错。
 
-校验失败自动重试，无硬性轮次上限；收敛由编排器决定，用户可通过父步骤的 signal 取消。终态结果报告轮次、每仓实现输出，以及仍校验失败的仓库。
+## 提交
 
-持久化的注册表存于 `multi-repo` settings namespace 下的 `~/.dsh/settings.yaml`：`{ repos: [{ id, path, role }], contract: { repoId, path }, identity: { name, email } }`。它可编辑（增删仓库）并热重载。该 namespace 是 `multi-repo`，不是 `workspace`——该名词已被 `ctx.workspaceRegistry` 占用。
+每个 repo 的实现子代理以 `header.cwd` 设为该 repo 的 worktree 路径（`<repo>/.dsh-worktrees/<worktreeName>`），通过 `SubprocessStartRequest` 的 per-call `cwd` 扩展解析。bash-sandbox 的 `workspace-write` fence 绑定到 session cwd，自然覆盖该 worktree；子代理用普通 bash 工具提交。git 身份是软约束：workspace 的 `identity` 烘进实现 prompt 作为 `git -c user.name=… -c user.email=…` 指令；模型可能偏离，repo 自己的 git config 是 fallback。
 
-## Commits
+并行任务使用不同的 `worktreeName`，因此各 repo 的 worktree 互不干扰。
 
-每个仓的实现 subagent 运行时其 `header.cwd` 设为该仓路径（per-call `cwd` 扩展）。bash-sandbox 的 `workspace-write` 栅栏绑定到 session cwd，因此自然覆盖该仓；subagent 用其普通的 bash 工具提交。Git 作者身份是软约束：注册表 `identity` 作为 `git -c user.name=… -c user.email=…` 指令写入实现 prompt；模型可能偏离，仓库自身的 git 配置是兜底。
+## 生命周期与取消
 
-## Lifecycle and cancellation
-
-调用方的 agent 是每个波次子 agent 的父 agent。`exec.signal` 进入 workflow engine 并桥接到 `run.cancel()`。工具 await `run.result` 并在 `finally` 中调用 `run.dispose()`。运行记录复用既有的 `tool-workflow/*` session 事件（run-start / agent-start / agent-end / run-end）；本工具注册自己的 recorder，为它启动的 run 追加这些事件，因此不新增任何 session 事件词汇。
+调用方代理是每个 wave 子代理的 parent。`exec.signal` 进入 workflow 引擎并桥接到 `run.cancel()`。工具 await `run.result` 并在 `finally` 中调用 `run.dispose()`。run 记录复用现有 `tool-workflow/*` 会话事件（run-start / agent-start / agent-end / run-end）；本工具注册自己的 recorder，为自己启动的 run 追加这些事件，因此不新增会话事件词汇。
 
 ## Render intent
 
-pending 调用是标题为 `multi-repo: inspect` 或 `multi-repo: run` 的 `generic` 卡片。结果保持 generic 卡片。两个 present 函数只依赖工具参数与已结算的工具封装。
+待处理调用是 `generic` 卡片，标题 `multi-repo: inspect` 或 `multi-repo: run`。结果保持 generic 卡片。两个 presentation 函数只依赖工具参数和已结算的工具 envelope。
 
 ## Config
 
-| Key | Default | Meaning |
+| 键 | 默认值 | 含义 |
 |---|---|---|
-| `subagentProvider` | `spawn` | 每个波次子 agent 使用的 subagent provider。 |
-| `inspectMaxBytes` | `65536` | 每仓 inspect 的 stdout 字节上限。 |
-| `inspectStderrMaxBytes` | `8192` | 每仓 inspect 的 stderr 字节上限。 |
-| `subprocessGraceMs` | `5000` | subprocess 终止升级的宽限时间（毫秒）。 |
-| `approvalDetailMaxChars` | `12000` | 批准 detail 中 plan+contract 的最大字符数。 |
-| `resultMaxChars` | `16384` | 渲染后的终态结果文本最大字符数。 |
+| `subagentProvider` | `spawn` | 每个 wave 子代理使用的 subagent provider。 |
+| `inspectMaxBytes` | `65536` | 每 repo inspect stdout 字节上限。 |
+| `inspectStderrMaxBytes` | `8192` | 每 repo inspect stderr 字节上限。 |
+| `subprocessGraceMs` | `5000` | 子进程终止升级宽限毫秒。 |
+| `resultMaxChars` | `16384` | 渲染的终端结果文本最大字符数。 |
 
-所有 config 值在 plugin apply 时归一化并校验，包括未经 Loader schema 归一化的直接应用。
+所有 config 值在插件 apply 时规范化并校验，包括不经 Loader schema 规范化的直接 apply。
 
-## Model Experience
+## 模型体验
 
 ### System prompt
 
-#### What the model sees
+#### 模型看到的内容
 
-在本 plugin 注册范围内的每个父请求都会收到下方固定指引。
+本插件注册范围内的每个 parent 请求都会收到以下固定指引。
 
-##### multi-repo guidance
+##### multi-repo 指引
 
 ```markdown
-Use the multi-repo tool ONLY when the user asks for cross-repo coordinated work spanning multiple pre-registered repositories. First call it with action "inspect" to gather each repo's structure, then draft a plan plus a frozen contract and call it with action "run". The run asks for ONE plan approval before dispatch; the contract is frozen at approval and materialized first, then each repo implements in parallel and is validated against the contract. Each repo commits its own work; the user opens PRs manually.
+Use the multi-repo tool ONLY when the user asks for cross-repo coordinated work spanning the repos of one multi-repo workspace. First call it with action "inspect" to gather each repo's structure, then draft a plan plus a frozen contract and call it with action "run" with a worktree name. Each repo's subagent runs rooted in its own worktree under that name; the contract is materialized into the contract repo's worktree first, then each repo implements in parallel and is validated against the contract. The wave order, contract, and retry policy are fixed and deployment-owned; supply data only.
 ```
 
-#### Token effect
+#### token 影响
 
-plugin 激活期间，每个请求有少量固定的指引成本。
+插件活跃时每次请求有少量固定指引开销。
 
-#### KV Cache effect
+#### KV 缓存影响
 
-在 plugin scope 与指引文本不变时前缀稳定。
+插件范围和指引文本不变时 prefix 稳定。
 
-### Tool schema
+### 工具 schema
 
-#### What the model sees
+#### 模型看到的内容
 
-生成的 [`multi-repo` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-multi-repo) 暴露 `action`（必需），以及 `repoIds`（inspect），和 `plan` / `contract` / `repoAssignments`（run）。波次脚本、重试策略、注册表 schema 与批准流程均由部署方拥有，不出现在调用 schema 中。
+生成的 [`multi-repo` schema](../../../docs/tool-catalog.md#deepseek-aidsh-tool-multi-repo) 暴露 `action`（必填）、`workspaceId`（必填），加 `worktreeName`（run）、`repoIds`（inspect）、`plan` / `contract` / `repoAssignments`（run）。wave 脚本、重试策略和 workspace 模型由部署拥有，不在调用 schema 中。
 
-#### Token effect
+#### token 影响
 
-工具可见的每个请求有少量固定的 schema 成本。
+工具可见时每次请求有少量固定 schema 开销。
 
-#### KV Cache effect
+#### KV 缓存影响
 
-在定义与可见性不变时前缀稳定。
+定义和可见性不变时 prefix 稳定。
 
-### Child requests and parent result
+### 子代理请求与 parent 结果
 
-#### What the model sees
+#### 模型看到的内容
 
-每个实现/校验子 agent 看到一段独立 prompt，携带冻结契约与它的任务；契约仓库的落盘子 agent 看到需逐字写入的契约内容。父 agent 只看到原始调用与一个终态结果，含轮次、每仓输出与失败仓库。
+每个实现/校验子代理看到携带冻结契约和其任务的独立 prompt；契约 repo 的落盘子代理看到要原样写入的契约内容。parent 只看到原始调用和一个终端结果（轮数、各 repo 输出、失败 repo）。
 
-#### Token effect
+#### token 影响
 
-每个波次为 N 个全新子 agent 上下文付费（每仓每波次一个）。冻结契约在每个子 agent prompt 中重复；`inspectMaxBytes` 与 `resultMaxChars` 限定 inspect 与终态文本。
+每次 wave 为 N 个全新子代理上下文付费（每轮每 repo 一个）。冻结契约在每个子代理 prompt 中重复；`inspectMaxBytes` 和 `resultMaxChars` 约束 inspect 和终端文本。
 
-#### KV Cache effect
+#### KV 缓存影响
 
-每个全新子 agent 有独立的请求缓存。父结果追加在可复用的请求前缀之后。
+每个全新子代理有独立请求缓存。parent 结果追加在可复用请求前缀之后。
 
-## Known Limitations and Deferred Work
+## 已知限制与待办
 
-- **Git 身份是软约束** — 注册表 `identity` 是 prompt 指令，不强制；模型可能偏离，仓库自身的 git 配置是兜底。硬强制需要在 workflow `agent()` 路径上向 bash executor 注入 per-child env，而该路径没有现成 hook。
-- **无自动 PR** — 每个仓提交到本地分支；开启 PR 是用户的手动步骤。
-- **无界重试** — 校验失败以无硬性轮次上限重试；收敛由编排器决定，用户通过父步骤的 signal 取消。
-- **契约位置是按注册表的** — 一次性 onboarding 选择一个已注册仓承载契约；契约仓库之外的跨仓契约分发暂缓。
-- **运行记录之外无可恢复编排状态** — plan/contract 捕获在 tool-call args 中；运行记录复用 `tool-workflow/*`；进程重启后无可恢复的跨波次 checkpoint。
-- **Inspect 仅限 git** — 结构探测运行 `git status` / `git ls-files`；语言特定的结构（LSP、manifest 解析）暂缓。
+- **git 身份是软约束** —— workspace 的 `identity` 是 prompt 指令，非强制；模型可能偏离，repo 自己的 git config 是 fallback。硬性强制需要在 workflow `agent()` 路径上向 bash executor 注入 per-child env，该路径没有现成 hook。
+- **不做自动 PR** —— 每个 repo 提交到 worktree 分支；开 PR 是用户的手动步骤。
+- **无界重试** —— 校验失败以无硬性 round 上限重试；收敛是编排器的决定，用户通过 parent step 的 signal 取消。
+- **契约位置是 per-workspace** —— 一个 repo 承载契约；跨 repo 契约分发（超出契约 repo）暂缓（wave 把契约内容内联进每个实现 prompt，因此其他 repo 从中读取）。
+- **除 run 记录外无持久编排状态** —— plan/契约捕获在工具调用 args 中；run 记录复用 `tool-workflow/*`；没有跨进程重启的可恢复多 wave checkpoint。worktree 作为普通 git 状态在重启后继续存在，可通过 `ctx.worktrees.list()` 重新发现。
+- **inspect 只支持 git** —— 结构探测运行 `git status` / `git ls-files`；语言特定结构（LSP、manifest 解析）暂缓。
