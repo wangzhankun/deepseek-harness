@@ -56,7 +56,7 @@ class CodexProvider implements SubagentProvider {
 
   start(request: ResolvedSubagentStartRequest) {
     const parentCwd = request.parent.session.header.cwd
-    if (parentCwd === undefined) {
+    if (request.cwd === undefined && parentCwd === undefined) {
       throw new Error(
         'subagent-codex: no working directory for the child — delegate from a parent session that has one',
       )
@@ -66,6 +66,7 @@ class CodexProvider implements SubagentProvider {
         'subagent-codex',
         undefined,
         parentCwd,
+        request.cwd,
       ),
       env: this.config.env,
       disposeGraceMs: this.config.disposeGraceMs,

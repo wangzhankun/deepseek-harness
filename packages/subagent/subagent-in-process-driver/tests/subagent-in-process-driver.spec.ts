@@ -1,5 +1,6 @@
 import { CallId, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { describe, expect, it } from 'vitest'
+import { tmpdir } from 'node:os'
 import { Context } from '@deepseek-ai/cordis'
 import { type Agent, type AgentOptions } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
@@ -78,6 +79,22 @@ describe('startInProcessRun', () => {
     const child = ctx.agents.get(run.id)!
     expect(child.options).toMatchObject({ provider: 'mock', model: 'mock' })
     expect(child.session.header.cwd).toBe('/workspace')
+    await expect(run.result).resolves.toMatchObject({ stopReason: 'completed' })
+    await run.dispose()
+  })
+
+  it('overrides the parent cwd with a per-call cwd', async () => {
+    const { ctx } = await setup([textResponse('driver answer')])
+    const parent = ctx.agentLoop.create(SessionId('cwd-parent'), { provider: 'mock', model: 'mock' }, { cwd: '/parent-workspace' })
+    const run = await startInProcessRun({
+      ...request(parent),
+      cwd: tmpdir(),
+    }, {})
+
+    const child = ctx.agents.get(run.id)!
+    // The per-call cwd wins over the parent session cwd, so the child is rooted
+    // in the per-call path — the property multi-repo fan-out relies on.
+    expect(child.session.header.cwd).toBe(tmpdir())
     await expect(run.result).resolves.toMatchObject({ stopReason: 'completed' })
     await run.dispose()
   })

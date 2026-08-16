@@ -88,6 +88,16 @@ describe('child cwd resolution', () => {
     expect(() => resolveChildCwd('p', undefined, undefined)).toThrow('no working directory for the child')
     expect(() => resolveChildCwd('p', undefined, 'relative/parent')).toThrow('parent session cwd must be an absolute path')
   })
+
+  it('resolveChildCwd: per-call cwd wins over the deployment override and the parent session cwd', () => {
+    expect(resolveChildCwd('p', tmpdir(), undefined, tmpdir())).toBe(tmpdir())
+    // Per-call wins over a configured deployment override.
+    expect(resolveChildCwd('p', '/configured', tmpdir(), tmpdir())).toBe(tmpdir())
+    // Per-call wins over the parent session cwd.
+    expect(resolveChildCwd('p', undefined, tmpdir(), tmpdir())).toBe(tmpdir())
+    // Per-call must still be absolute and enterable.
+    expect(() => resolveChildCwd('p', undefined, tmpdir(), 'relative/repo')).toThrow('agent() cwd must be an absolute path')
+  })
 })
 
 describe('settleRunResult', () => {

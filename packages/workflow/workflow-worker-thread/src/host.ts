@@ -354,6 +354,7 @@ export class WorkerRun implements WorkflowRun {
         parent: this.parent,
         signal: this.controller.signal,
         ...request.schema !== undefined ? { outputSchema: request.schema } : {},
+        ...request.cwd !== undefined ? { cwd: request.cwd } : {},
         ...request.provider !== undefined || request.model !== undefined
           ? {
             agentOptions: {

@@ -46,6 +46,12 @@ export interface ChildStartRequest {
   provider?: string
   /** The per-child model override, if the call passed one. */
   model?: string
+  /**
+   * The per-child working-directory override (absolute), if the call passed one.
+   * When set the child session's cwd / child process cwd is this path, overriding
+   * the parent session cwd — so a fan-out can root each child in a different repo.
+   */
+  cwd?: string
 }
 
 /**

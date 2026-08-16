@@ -56,6 +56,15 @@ interface SubagentStartRequest {
    */
   readonly parent: Agent
   /**
+   * Optional per-child working-directory override (absolute path). When set,
+   * the child session's `header.cwd` (in-process) or the child process's cwd
+   * (out-of-process) is this path, overriding the parent session's cwd — so a
+   * fan-out of children can each run rooted in a different directory (multi-repo,
+   * multi-workspace, remote-sandbox). Providers validate it is an absolute,
+   * enterable directory at start; it is unconditional (no capability flag).
+   */
+  readonly cwd?: string
+  /**
    * Cancellation signal from the spawning context (the tool's `exec.signal`).
    * This is the canonical cancellation channel both before and after startup:
    * a provider rejects `start()` after cleaning partial resources when it
