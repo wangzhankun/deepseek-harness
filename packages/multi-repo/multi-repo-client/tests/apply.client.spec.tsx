@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { apply, inject } from '../src/client/index.ts'
+import type { MultiRepoPanelProps } from '../src/client/index.ts'
 import { MultiRepoPanel } from '../src/client/MultiRepoPanel.tsx'
 
 /** A minimal MultiRepoManager stub. */
@@ -77,7 +78,7 @@ describe('MultiRepoPanel', () => {
       removeWorktree: vi.fn(),
       listWorktrees: vi.fn(),
     }
-    render(<MultiRepoPanel {...(injected as never)} />)
+    render(<MultiRepoPanel {...(injected as unknown as MultiRepoPanelProps)} />)
     expect(screen.getByTestId('multi-repo-panel')).toBeDefined()
     expect(screen.getByText('Multi-repo workspaces')).toBeDefined()
   })
@@ -104,7 +105,7 @@ describe('MultiRepoPanel', () => {
       removeWorktree: vi.fn(),
       listWorktrees: vi.fn(),
     }
-    render(<MultiRepoPanel {...(injected as never)} />)
+    render(<MultiRepoPanel {...(injected as unknown as MultiRepoPanelProps)} />)
     // The workspace appears after the refresh resolves.
     await vi.waitFor(() => {
       expect(screen.getByText('fleet')).toBeDefined()

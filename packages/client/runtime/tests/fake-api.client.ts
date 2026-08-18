@@ -277,6 +277,29 @@ export class FakeApiClient implements IApiClient {
     discoverModels: payload => this.record('llm.discoverModels', payload, Promise.resolve(ok({ models: [] }))),
   }
 
+  // Fixture-mode multi-repo surface: no runtime test exercises the multi-repo
+  // store, so a stub satisfies IApiClient and records the call.
+  readonly multiRepo: IApiClient['multiRepo'] = {
+    list: payload => this.record('multiRepo.list', payload, Promise.resolve(ok({ items: [] }))),
+    create: payload => this.record('multiRepo.create', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    delete: payload => this.record('multiRepo.delete', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    setRepo: payload => this.record('multiRepo.setRepo', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    removeRepo: payload => this.record('multiRepo.removeRepo', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    setContract: payload => this.record('multiRepo.setContract', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    setIdentity: payload => this.record('multiRepo.setIdentity', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    worktreeCreate: payload => this.record('multiRepo.worktreeCreate', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    worktreeRemove: payload => this.record('multiRepo.worktreeRemove', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    worktreeList: payload => this.record('multiRepo.worktreeList', payload, Promise.resolve(ok({ worktrees: [] }))),
+  }
+
   /** When true, streams never fire onOpen (misbehaving-carrier material for the handshake timeout guard). */
   suppressStreamOpen = false
 

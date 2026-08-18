@@ -3,7 +3,7 @@
 // deferred-controlled timing). Streams are hand pumps: pushMux/pushHost.
 import type {
   HostFrame, IApiClient, ModelSelection, MuxFrame,
-  RpcRequest, RpcResponse, SessionId, SessionModels, SessionSearchItem, SkillEntry, WorkspaceId,
+  RpcError, RpcRequest, RpcResponse, SessionId, SessionModels, SessionSearchItem, SkillEntry, WorkspaceId,
 } from '../src/client/api.ts'
 import { RpcId } from '../src/client/api.ts'
 
@@ -30,6 +30,10 @@ export function ok<T>(value: T): RpcResponse<T> {
   return { rpcId: RpcId(`fake-${nextRpc++}`), result: { ok: true, value } }
 }
 
+/** Fake-mode error response (no consumer imports it; the multiRepo stub uses it internally). */
+function err<T>(error: RpcError): RpcResponse<T> {
+  return { rpcId: RpcId(`fake-${nextRpc++}`), result: { ok: false, error } }
+}
 
 type StreamItem<F> = { kind: 'frame'; envelope: RpcRequest<F> } | { kind: 'end' } | { kind: 'fail'; error: unknown }
 
@@ -222,6 +226,29 @@ export class FakeApiClient implements IApiClient {
     providers: payload => this.record('llm.providers', payload, Promise.resolve(ok({ providers: [] }))),
     models: payload => this.record('llm.models', payload, Promise.resolve(ok({ groups: [], failures: [] }))),
     discoverModels: payload => this.record('llm.discoverModels', payload, Promise.resolve(ok({ models: [] }))),
+  }
+
+  // Fixture-mode multi-repo surface: no connection test exercises the
+  // multi-repo store, so a stub satisfies IApiClient and records the call.
+  readonly multiRepo: IApiClient['multiRepo'] = {
+    list: payload => this.record('multiRepo.list', payload, Promise.resolve(ok({ items: [] }))),
+    create: payload => this.record('multiRepo.create', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    delete: payload => this.record('multiRepo.delete', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    setRepo: payload => this.record('multiRepo.setRepo', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    removeRepo: payload => this.record('multiRepo.removeRepo', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    setContract: payload => this.record('multiRepo.setContract', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    setIdentity: payload => this.record('multiRepo.setIdentity', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    worktreeCreate: payload => this.record('multiRepo.worktreeCreate', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    worktreeRemove: payload => this.record('multiRepo.worktreeRemove', payload,
+      Promise.resolve(err({ code: 'internal', message: 'fake mode has no multi-repo store', details: {} }))),
+    worktreeList: payload => this.record('multiRepo.worktreeList', payload, Promise.resolve(ok({ worktrees: [] }))),
   }
 
   /** When true, streams never fire onOpen (misbehaving-carrier material for the handshake timeout guard). */

@@ -232,6 +232,29 @@
         subagentProvider: spawn
         maxRounds: 64
 
+# ── multi-repo orchestration ───────────────────────────────────────────────
+#
+# `multi-repo` is a wave-only tool: its `run` action fans out per-repo
+# implementation through ctx.workflowEngine, so it shares this entry-local
+# workflowEngine realm with the worker-thread provider above, exactly as
+# `tool-workflow` does. `inspect` reads the host ctx.multiRepoWorkspaces and
+# ctx.subprocess like any preset tool reads a host registry. The worktree
+# service (ctx.worktrees) is a stateless host primitive the multi-repo-host
+# bundle mounts; the tool reads it the same way it reads multiRepoWorkspaces.
+# The bundle is opt-in (`dsh plugin --profile web add dsh-multi-repo-host`);
+# without it, ctx.multiRepoWorkspaces/worktrees are absent and the tool's
+# actions throw at call time, not at mount time.
+- id: multi-repo
+  name: cordis:group
+  group: true
+  isolate:
+    workflowEngine: true
+  config:
+    - id: tool-multi-repo
+      name: '@deepseek-ai/dsh-tool-multi-repo'
+      config:
+        subagentProvider: spawn
+
 # ── remaining model-facing rows ─────────────────────────────────────────────
 
 - id: tool-ask-user

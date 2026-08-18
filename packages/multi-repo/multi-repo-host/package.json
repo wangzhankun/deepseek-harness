@@ -29,22 +29,27 @@
   "files": [
     "lib/index.js",
     "lib/invariant.js",
-    "lib/types/**/*.d.ts",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "lib/types/**/*.d.ts"
   ],
   "license": "MIT",
-  "peerDependencies": {
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
     "@deepseek-ai/dsh-multi-repo-workspace": "workspace:^",
-    "@deepseek-ai/dsh-tool-multi-repo": "workspace:^",
     "@deepseek-ai/dsh-system-prompt": "workspace:^",
+    "@deepseek-ai/dsh-multi-repo-client": "workspace:^",
+    "@deepseek-ai/dsh-multi-repo-client-runtime": "workspace:^"
+  },
+  "peerDependencies": {
     "@deepseek-ai/dsh-invariants": "workspace:^",
     "@deepseek-ai/cordis": "workspace:^"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:^",
-    "@deepseek-ai/dsh-multi-repo-workspace": "workspace:^",
-    "@deepseek-ai/dsh-tool-multi-repo": "workspace:^",
-    "@deepseek-ai/dsh-system-prompt": "workspace:^",
     "@deepseek-ai/dsh-invariants": "workspace:^"
   }
 }

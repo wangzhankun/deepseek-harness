@@ -13,7 +13,7 @@ import SubagentRuntime, { type SubagentCapabilities, type SubagentProvider, type
 import Storage from '@deepseek-ai/dsh-storage'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import MultiRepoWorkspaceRegistry from '@deepseek-ai/dsh-multi-repo-workspace'
+import { MultiRepoWorkspaceRegistry } from '@deepseek-ai/dsh-multi-repo-workspace'
 import WorktreeService from '@deepseek-ai/dsh-multi-repo-workspace/src/worktree.ts'
 import { WorkflowEngine, WorkflowRunId } from '@deepseek-ai/dsh-workflow'
 import type { WorkflowResult, WorkflowRun, WorkflowStartRequest } from '@deepseek-ai/dsh-workflow'

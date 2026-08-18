@@ -201,6 +201,18 @@ importers:
       '@deepseek-ai/dsh-mcp-client':
         specifier: workspace:^
         version: link:../../packages/mcp/mcp-client
+      '@deepseek-ai/dsh-multi-repo-client':
+        specifier: workspace:^
+        version: link:../../packages/multi-repo/multi-repo-client
+      '@deepseek-ai/dsh-multi-repo-client-runtime':
+        specifier: workspace:^
+        version: link:../../packages/multi-repo/multi-repo-client-runtime
+      '@deepseek-ai/dsh-multi-repo-host':
+        specifier: workspace:^
+        version: link:../../packages/multi-repo/multi-repo-host
+      '@deepseek-ai/dsh-multi-repo-workspace':
+        specifier: workspace:^
+        version: link:../../packages/multi-repo/multi-repo-workspace
       '@deepseek-ai/dsh-persona':
         specifier: workspace:^
         version: link:../../packages/preset/persona
@@ -267,6 +279,9 @@ importers:
       '@deepseek-ai/dsh-tool-jobs':
         specifier: workspace:^
         version: link:../../packages/jobs/tool-jobs
+      '@deepseek-ai/dsh-tool-multi-repo':
+        specifier: workspace:^
+        version: link:../../packages/multi-repo/tool-multi-repo
       '@deepseek-ai/dsh-tool-pwsh':
         specifier: workspace:^
         version: link:../../packages/shell/tool-pwsh
@@ -5526,10 +5541,6 @@ importers:
         version: 2026.7.10(zod@4.4.3)
 
   packages/multi-repo/multi-repo-client:
-    dependencies:
-      clsx:
-        specifier: ^2.0.0
-        version: 2.1.1
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:^
@@ -5572,6 +5583,19 @@ importers:
         version: link:../../runtime-diagnostics/invariants
 
   packages/multi-repo/multi-repo-host:
+    dependencies:
+      '@deepseek-ai/dsh-multi-repo-client':
+        specifier: workspace:^
+        version: link:../multi-repo-client
+      '@deepseek-ai/dsh-multi-repo-client-runtime':
+        specifier: workspace:^
+        version: link:../multi-repo-client-runtime
+      '@deepseek-ai/dsh-multi-repo-workspace':
+        specifier: workspace:^
+        version: link:../multi-repo-workspace
+      '@deepseek-ai/dsh-system-prompt':
+        specifier: workspace:^
+        version: link:../../core/system-prompt
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:^
@@ -5579,15 +5603,6 @@ importers:
       '@deepseek-ai/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
-      '@deepseek-ai/dsh-multi-repo-workspace':
-        specifier: workspace:^
-        version: link:../multi-repo-workspace
-      '@deepseek-ai/dsh-system-prompt':
-        specifier: workspace:^
-        version: link:../../core/system-prompt
-      '@deepseek-ai/dsh-tool-multi-repo':
-        specifier: workspace:^
-        version: link:../tool-multi-repo
 
   packages/multi-repo/multi-repo-workspace:
     dependencies:

@@ -17,6 +17,7 @@ import type {
   MultiRepoWorkspace,
   MultiRepoWorkspaceId as MultiRepoWorkspaceIdBrand,
 } from './types.ts'
+import { WorktreeService } from './worktree.ts'
 
 export type {
   ContractLocation,
@@ -368,4 +369,18 @@ export class MultiRepoWorkspaceRegistry extends Service {
   }
 }
 
-export default MultiRepoWorkspaceRegistry
+/**
+ * The package's default plugin mounts both host services it owns: the durable
+ * workspace registry (`ctx.multiRepoWorkspaces`) and the git worktree service
+ * (`ctx.worktrees`). `WorktreeService` is a stateless host primitive that
+ * lazily resolves `ctx.subprocess` per call, so it rides the same `storageDomain`
+ * readiness gate as the registry it ships beside.
+ */
+export const name = 'multi-repo-workspace'
+export const inject = ['storageDomain']
+export function apply(ctx: Context): void {
+  ctx.plugin(MultiRepoWorkspaceRegistry)
+  ctx.plugin(WorktreeService)
+}
+
+export default { name, inject, apply }

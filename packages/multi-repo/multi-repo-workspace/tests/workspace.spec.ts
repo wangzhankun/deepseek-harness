@@ -4,7 +4,7 @@ import Storage from '@deepseek-ai/dsh-storage'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import type { DomainChanged } from '@deepseek-ai/dsh-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
-import MultiRepoWorkspaceRegistry, { MultiRepoWorkspaceId } from '../src/index.ts'
+import { MultiRepoWorkspaceRegistry, MultiRepoWorkspaceId } from '../src/index.ts'
 import type { MultiRepoWorkspaceDomainState, MultiRepoWorkspaceRecord } from '../src/index.ts'
 
 interface HarnessOptions {

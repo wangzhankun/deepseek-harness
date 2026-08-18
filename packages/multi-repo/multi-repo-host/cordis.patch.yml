@@ -1,22 +1,29 @@
 # The dsh-multi-repo-host bundle patch: human-created, UI-managed multi-repo
-# workspaces over the dsh-base layer. Mount it over the `web` profile via
-# `dsh --profile web --patch <this-file>` (the web profile provides the api-proxy
-# host, the user-questions provider, and the webserver the UI needs).
+# workspaces over the dsh-base layer. Install it into the `web` profile with
+# `dsh plugin --profile web add ./packages/multi-repo/multi-repo-host`, which
+# adds this package as a bundle layer; `dsh --profile web --patch <this-file>`
+# also works for an ad-hoc overlay. The web profile provides the api-proxy
+# host, the user-questions provider, and the webserver the UI needs.
 #
-# This bundle inserts the multi-repo host services (workspace registry + git
-# worktree) and the wave-only multi-repo tool. The multi-repo workspace CRUD
-# RPC namespace and the main-agent task-boot path are added by the bundle's
-# runtime plugin over the composed context; the browser UI ships separately in
-# @deepseek-ai/dsh-multi-repo-client.
+# This bundle inserts the multi-repo HOST-PLANE services (workspace registry +
+# git worktree), the deployment-level system-prompt framing, and the browser
+# panel that drives them. The wave-only `multi-repo` TOOL is NOT here: it is
+# an agent-preset row (it injects ctx.workflowEngine, which the web profile
+# provides per-preset under isolate: { workflowEngine: true }, not on the host
+# plane). The `standard` preset mounts `tool-multi-repo` in such a group, the
+# same way it mounts `tool-workflow`. The multi-repo workspace CRUD RPC
+# namespace and the main-agent task-boot path land on the api-proxy host; the
+# browser UI ships in @deepseek-ai/dsh-multi-repo-client.
 - insert:
     - id: multi-repo-workspace
       name: '@deepseek-ai/dsh-multi-repo-workspace'
 
-    - id: multi-repo-tool
-      name: '@deepseek-ai/dsh-tool-multi-repo'
-      config:
-        subagentProvider: spawn
-
     - id: multi-repo-host-runtime
       name: '@deepseek-ai/dsh-multi-repo-host'
       inject: [multiRepoWorkspaces, worktrees]
+
+    # Browser panel that fills the sidebar.multi-repo slot; its dsh.client
+    # declaration (inject list, platform) is read from its own package manifest
+    # by the client-modules node half, like every dsh.client roster row.
+    - id: multi-repo-client
+      name: '@deepseek-ai/dsh-multi-repo-client'
